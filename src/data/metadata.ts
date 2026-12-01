@@ -1,14 +1,14 @@
-import type { ComponentMeta, ComponentSummary, DemoMeta, DemoSummary, MetadataFile } from '../types'
+import type { ComponentMeta, ComponentSummary, DemoMeta, DemoSummary, MetadataFile, WotLibrary } from '../types'
 import { loadMetadataFile } from './loader'
 import { getLatestVersion, resolveVersion } from './version'
 
-function loadResolvedMetadata(version?: string): MetadataFile {
-  const versionKey = resolveVersion(version)
+export function loadResolvedMetadata(version?: string, library: WotLibrary = 'ui'): MetadataFile {
+  const versionKey = resolveVersion(version, library)
   return loadMetadataFile(versionKey)
 }
 
-export function listComponents(version?: string): ComponentMeta[] {
-  return loadResolvedMetadata(version).components
+export function listComponents(version?: string, library: WotLibrary = 'ui'): ComponentMeta[] {
+  return loadResolvedMetadata(version, library).components
 }
 
 export function filterComponents(components: ComponentMeta[], keyword?: string): ComponentMeta[] {
@@ -48,9 +48,9 @@ export function toDemoSummary(demo: DemoMeta): DemoSummary {
   }
 }
 
-export function findComponent(name: string, version?: string): ComponentMeta | undefined {
+export function findComponent(name: string, version?: string, library: WotLibrary = 'ui'): ComponentMeta | undefined {
   const normalized = name.trim().toLowerCase()
-  return listComponents(version).find(component => component.name.toLowerCase() === normalized || component.tag.toLowerCase() === normalized)
+  return listComponents(version, library).find(component => component.name.toLowerCase() === normalized || component.tag.toLowerCase() === normalized)
 }
 
 export function getResolvedVersion(version?: string): string {

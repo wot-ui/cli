@@ -2,14 +2,14 @@ import type { Command } from 'commander'
 import process from 'node:process'
 import { findComponent } from '../data/metadata'
 import { writeJson, writeLine } from '../utils/output'
-import { addQueryOptions, normalizeQueryOptions, printError } from './shared'
+import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
 export function registerDemoCommand(program: Command): void {
   addQueryOptions(program.command('demo').argument('<component>', 'Component name or wd-* tag').argument('[name]', 'Demo name').description('Show component demo source code'))
     .action((componentName, demoName, options) => {
-      const query = normalizeQueryOptions(options)
       try {
-        const component = findComponent(componentName, query.version)
+        const query = normalizeQueryOptions(options)
+        const component = findComponent(componentName, query.version, query.library)
         if (!component) {
           printError(`Component not found: ${componentName}`, query.format)
           process.exitCode = 1
@@ -41,7 +41,7 @@ export function registerDemoCommand(program: Command): void {
         writeLine(demo.code)
       }
       catch (error) {
-        printError(error instanceof Error ? error.message : 'Failed to load demo', query.format)
+        printError(error instanceof Error ? error.message : 'Failed to load demo', queryFormat(options))
         process.exitCode = 1
       }
     })

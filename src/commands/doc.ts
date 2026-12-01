@@ -2,14 +2,14 @@ import type { Command } from 'commander'
 import process from 'node:process'
 import { findComponent } from '../data/metadata'
 import { writeJson, writeLine } from '../utils/output'
-import { addQueryOptions, normalizeQueryOptions, printError } from './shared'
+import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
 export function registerDocCommand(program: Command): void {
   addQueryOptions(program.command('doc').argument('<component>', 'Component name or wd-* tag').description('Print component markdown documentation'))
     .action((componentName, options) => {
-      const query = normalizeQueryOptions(options)
       try {
-        const component = findComponent(componentName, query.version)
+        const query = normalizeQueryOptions(options)
+        const component = findComponent(componentName, query.version, query.library)
         if (!component?.doc) {
           printError(`Documentation not found: ${componentName}`, query.format)
           process.exitCode = 1
@@ -24,7 +24,7 @@ export function registerDocCommand(program: Command): void {
         writeLine(component.doc)
       }
       catch (error) {
-        printError(error instanceof Error ? error.message : 'Failed to load documentation', query.format)
+        printError(error instanceof Error ? error.message : 'Failed to load documentation', queryFormat(options))
         process.exitCode = 1
       }
     })

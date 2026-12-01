@@ -6,12 +6,16 @@ on:
   workflow_dispatch:
     inputs:
       wot_ref:
-        description: wot-ui 仓库的分支、tag 或 commit（留空则全量多版本同步）
+        description: 经典 Wot UI 的分支、tag 或 commit（留空则同步已发布版本）
         required: false
         default: ''
   repository_dispatch:
     types:
       - wot-ui-release
+
+concurrency:
+  group: wot-ui-data-sync
+  cancel-in-progress: false
 
 jobs:
   sync-data:
@@ -33,70 +37,103 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Check if sync needed
+      - name: Check published versions
         id: check
+        env:
+          SOURCE_REF: ${{ github.event.client_payload.ref || inputs.wot_ref || '' }}
         run: |
-          REMOTE_VERSION=$(npm view @wot-ui/ui version 2>/dev/null || echo "")
-          LOCAL_VERSION=$(node -e "const f='data/v2.json'; const fs=require('fs'); console.log(fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')).version:'')" 2>/dev/null || echo "")
-          echo "remote=$REMOTE_VERSION"
-          echo "local=$LOCAL_VERSION"
-          if [ "$REMOTE_VERSION" != "$LOCAL_VERSION" ] && [ -n "$REMOTE_VERSION" ]; then
-            echo "needs_sync=true" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "repository_dispatch" ]; then
-            echo "needs_sync=true" >> $GITHUB_OUTPUT
-          else
-            echo "needs_sync=false" >> $GITHUB_OUTPUT
-          fi
+          UI_VERSION="$(npm view @wot-ui/ui@latest version --registry=https://registry.npmjs.org)"
+          X_VERSION="$(npm view @wot-ui/x@latest version --registry=https://registry.npmjs.org)"
+          export UI_VERSION X_VERSION
+          node --input-type=module <<'NODE'
+          import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+          import { env } from 'node:process'
+          import { gt, prerelease, valid } from 'semver'
 
-      - name: Resolve source ref (single-version mode)
-        id: ref
-        if: steps.check.outputs.needs_sync == 'true'
-        run: |
-          if [ -n "${{ github.event.client_payload.ref }}" ]; then
-            echo "value=${{ github.event.client_payload.ref }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ inputs.wot_ref }}" ]; then
-            echo "value=${{ inputs.wot_ref }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=" >> "$GITHUB_OUTPUT"
-          fi
+          function needsSync(version, snapshot, exactSnapshot) {
+            if (valid(version) !== version || prerelease(version)) {
+              throw new Error(`Invalid published stable version: ${version}`)
+            }
+            const current = existsSync(snapshot) ? JSON.parse(readFileSync(snapshot, 'utf8')).version : undefined
+            console.log(`${snapshot}: local ${current ?? '(missing)'}, npm ${version}`)
+            return !current || gt(version, current) || (version === current && !existsSync(exactSnapshot))
+          }
 
-      - name: Clone wot-ui (full tag history) for multi-version sync
-        if: steps.check.outputs.needs_sync == 'true' && steps.ref.outputs.value == ''
+          const { GITHUB_EVENT_NAME, GITHUB_OUTPUT, SOURCE_REF, UI_VERSION, X_VERSION } = env
+          if (/[\r\n]/.test(SOURCE_REF)) throw new Error('Invalid source ref')
+          const ui = needsSync(UI_VERSION, 'data/v2.json', `data/v${UI_VERSION}.json`)
+          const x = needsSync(X_VERSION, 'data/x.json', `data/x-${X_VERSION}.json`)
+          appendFileSync(GITHUB_OUTPUT, [
+            `ui=${ui || GITHUB_EVENT_NAME !== 'schedule'}`,
+            `x=${x}`,
+            `source_ref=${SOURCE_REF}`,
+            `ui_version=${UI_VERSION}`,
+            `x_version=${X_VERSION}`,
+            '',
+          ].join('\n'))
+          NODE
+
+      - name: Clone classic Wot UI release history
+        if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref == ''
         run: |
           git clone --filter=tree:0 --no-checkout \
             https://github.com/wot-ui/wot-ui.git .cache/wot-ui
 
-      - name: Sync all v2 snapshots (multi-version)
-        if: steps.check.outputs.needs_sync == 'true' && steps.ref.outputs.value == ''
-        run: pnpm sync --wot-dir .cache/wot-ui
+      - name: Sync published classic snapshots
+        if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref == ''
+        env:
+          UI_VERSION: ${{ steps.check.outputs.ui_version }}
+        run: pnpm sync --wot-dir .cache/wot-ui --through-version "$UI_VERSION"
 
-      - name: Checkout wot-ui (single-version mode)
-        if: steps.check.outputs.needs_sync == 'true' && steps.ref.outputs.value != ''
+      - name: Checkout requested classic Wot UI ref
+        if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref != ''
         uses: actions/checkout@v4
         with:
           repository: wot-ui/wot-ui
-          ref: ${{ steps.ref.outputs.value }}
+          ref: ${{ steps.check.outputs.source_ref }}
           path: .cache/wot-ui
+          persist-credentials: false
 
-      - name: Extract single-version metadata
-        if: steps.check.outputs.needs_sync == 'true' && steps.ref.outputs.value != ''
+      - name: Extract requested classic snapshot
+        if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref != ''
         run: pnpm extract --wot-dir .cache/wot-ui --output data/v2.json
 
+      - name: Checkout published Wot UI X tag
+        if: steps.check.outputs.x == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: wot-ui/wot-ui
+          ref: refs/tags/v${{ steps.check.outputs.x_version }}
+          path: .cache/wot-ui-x
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify and extract published Wot UI X snapshot
+        if: steps.check.outputs.x == 'true'
+        env:
+          X_VERSION: ${{ steps.check.outputs.x_version }}
+        run: |
+          package_dir="$(mktemp -d)"
+          npm pack "@wot-ui/x@$X_VERSION" --ignore-scripts --registry=https://registry.npmjs.org --pack-destination "$package_dir"
+          tar -xzf "$package_dir/wot-ui-x-$X_VERSION.tgz" -C "$package_dir"
+          node scripts/verify-x-release.mjs .cache/wot-ui-x "$X_VERSION" "$package_dir/package"
+          pnpm extract --wot-dir .cache/wot-ui-x --library x --expect-version "$X_VERSION" --output data/x.json
+
       - name: Validate synced data
-        if: steps.check.outputs.needs_sync == 'true'
+        if: steps.check.outputs.ui == 'true' || steps.check.outputs.x == 'true'
         run: |
           pnpm test
           pnpm build
 
       - name: Create pull request
-        if: steps.check.outputs.needs_sync == 'true'
+        if: steps.check.outputs.ui == 'true' || steps.check.outputs.x == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
           branch: chore/sync-wot-ui-data
           commit-message: 'chore: sync wot-ui data'
           title: 'chore: sync wot-ui data'
           body: |
-            Synced wot-ui metadata.
+            Synced published Wot UI and Wot UI X metadata as needed.
 
             This PR was generated automatically by `.github/workflows/sync.yml`.
           delete-branch: true

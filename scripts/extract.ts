@@ -3,10 +3,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 
 import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import { extractX } from './extract-x'
 
 interface CliArgs {
   wotDir?: string
   output?: string
+  library?: string
+  expectVersion?: string
 }
 
 interface HeadingMatch {
@@ -41,6 +44,10 @@ function parseArgs(argv: string[]): CliArgs {
       args.wotDir = next
     if (current === '--output')
       args.output = next
+    if (current === '--library')
+      args.library = next ?? ''
+    if (current === '--expect-version')
+      args.expectVersion = next
   }
   return args
 }
@@ -254,6 +261,27 @@ function parseComponentMarkdown(filePath: string, wotDir: string, version: strin
   }
 }
 
+function parseXSections(markdown: string, names: string[], generic: boolean) {
+  const sections = new Map(markdown.split(/^#{2,3} /m).slice(1).map((section) => {
+    const [title, ...lines] = section.split('\n')
+    return [title.trim(), lines.join('\n')]
+  }))
+  function section(heading: string): string {
+    for (const name of names) {
+      const direct = sections.get(`${name} ${heading}`)
+      if (direct)
+        return direct
+    }
+    return generic ? sections.get(heading) ?? '' : ''
+  }
+  return {
+    props: parseProps(section('Attributes')),
+    events: parseEvents(section('Events')),
+    slots: parseSlots(section('Slots')),
+    cssVars: parseCssVars(section('CSS 变量')),
+  }
+}
+
 function parseChangelog(filePath: string): ChangelogEntry[] {
   if (!existsSync(filePath))
     return []
@@ -275,13 +303,19 @@ function parseChangelog(filePath: string): ChangelogEntry[] {
   return entries
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   if (!args.wotDir || !args.output)
     throw new Error('Usage: tsx scripts/extract.ts --wot-dir <path-to-wot-ui> --output <path-to-v2.json>')
 
   const wotDir = resolve(args.wotDir)
   const outputFile = resolve(args.output)
+  if (args.library === 'x') {
+    await extractX(wotDir, outputFile, args.expectVersion, parseXSections)
+    return
+  }
+  if (args.library !== undefined && args.library !== 'ui')
+    throw new Error('Invalid --library. Use --library ui or --library x.')
   const docsDir = join(wotDir, 'docs', 'component')
   const changelogPath = join(wotDir, 'docs', 'guide', 'changelog.md')
 
@@ -352,4 +386,7 @@ function main(): void {
   logStep('📝', `updated versions to ${versionsPath}`)
 }
 
-main()
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exitCode = 1
+})

@@ -13,7 +13,7 @@ const DEFAULT_IGNORES = new Set([
   'node_modules',
 ])
 
-export function walkFiles(rootDir: string, extensions: string[]): string[] {
+export function walkFiles(rootDir: string, extensions: string[], skipDirectory?: (dir: string) => boolean): string[] {
   const results: string[] = []
 
   function visit(dir: string): void {
@@ -23,7 +23,8 @@ export function walkFiles(rootDir: string, extensions: string[]): string[] {
 
       const fullPath = join(dir, entry.name)
       if (entry.isDirectory()) {
-        visit(fullPath)
+        if (!skipDirectory?.(fullPath))
+          visit(fullPath)
         continue
       }
 

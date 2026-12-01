@@ -1,16 +1,15 @@
 import type { Command } from 'commander'
 import process from 'node:process'
-import { loadMetadataFile } from '../data/loader'
-import { resolveVersion } from '../data/version'
+import { loadResolvedMetadata } from '../data/metadata'
 import { writeJson, writeLine } from '../utils/output'
-import { addQueryOptions, normalizeQueryOptions, printError } from './shared'
+import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
 export function registerChangelogCommand(program: Command): void {
   addQueryOptions(program.command('changelog').argument('[versionOrComponent]', 'Version or component name').argument('[component]', 'Optional component name').description('Show changelog entries'))
     .action((versionOrComponent, componentArg, options) => {
-      const query = normalizeQueryOptions(options)
       try {
-        const metadata = loadMetadataFile(resolveVersion(query.version))
+        const query = normalizeQueryOptions(options)
+        const metadata = loadResolvedMetadata(query.version, query.library)
         let versionFilter: string | undefined
         let componentFilter: string | undefined
 
@@ -44,7 +43,7 @@ export function registerChangelogCommand(program: Command): void {
         writeLine(lines.join('\n').trim())
       }
       catch (error) {
-        printError(error instanceof Error ? error.message : 'Failed to load changelog', query.format)
+        printError(error instanceof Error ? error.message : 'Failed to load changelog', queryFormat(options))
         process.exitCode = 1
       }
     })

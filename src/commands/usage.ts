@@ -3,14 +3,14 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { writeJson, writeLine } from '../utils/output'
 import { analyzeUsage } from '../utils/scanner'
-import { addQueryOptions, normalizeQueryOptions, printError } from './shared'
+import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
 export function registerUsageCommand(program: Command): void {
   addQueryOptions(program.command('usage').argument('[dir]', 'Project directory', '.').description('Analyze project usage of wot-ui'))
     .action((dir, options) => {
-      const query = normalizeQueryOptions(options)
       try {
-        const report = analyzeUsage(resolve(dir), query.version)
+        const query = normalizeQueryOptions(options, resolve(dir))
+        const report = analyzeUsage(resolve(dir), query.version, query.library)
         if (query.format === 'json') {
           writeJson(report)
           return
@@ -27,7 +27,7 @@ export function registerUsageCommand(program: Command): void {
         writeLine(lines.join('\n'))
       }
       catch (error) {
-        printError(error instanceof Error ? error.message : 'Failed to analyze project usage', query.format)
+        printError(error instanceof Error ? error.message : 'Failed to analyze project usage', queryFormat(options))
         process.exitCode = 1
       }
     })

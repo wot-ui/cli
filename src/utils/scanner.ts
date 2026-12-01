@@ -1,8 +1,8 @@
-import type { LintIssue, LintReport, UsageEntry, UsageReport } from '../types'
+import type { ComponentMeta, LintIssue, LintReport, UsageEntry, UsageReport, WotLibrary } from '../types'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { parse } from '@vue/compiler-sfc'
-import { findComponent, listComponents } from '../data/metadata'
+import { listComponents } from '../data/metadata'
 import { safeRelative, walkFiles } from './files'
 
 const IMPORT_RE = /from\s+['"]([^'"]*wot[^'"]*)['"]/g
@@ -33,10 +33,17 @@ function collectImports(scriptContent: string): string[] {
   return [...imports]
 }
 
-export function analyzeUsage(targetDir: string, version?: string): UsageReport {
+function projectFiles(dir: string, library: WotLibrary): string[] {
+  if (library === 'ui')
+    return walkFiles(dir, ['.vue'])
+  return walkFiles(dir, ['.vue', '.uvue'], file => file.endsWith(`${sep}${join('uni_modules', 'wot-ui-x')}`)
+    || file.endsWith(`${sep}${join('uni_modules', 'wot-ui')}`))
+}
+
+export function analyzeUsage(targetDir: string, version?: string, library: WotLibrary = 'ui'): UsageReport {
   const dir = resolve(targetDir)
-  const files = walkFiles(dir, ['.vue'])
-  const knownByTag = new Map(listComponents(version).map(component => [component.tag.toLowerCase(), component]))
+  const files = projectFiles(dir, library)
+  const knownByTag = new Map(listComponents(version, library).map(component => [component.tag.toLowerCase(), component]))
   const usageMap = new Map<string, UsageEntry>()
   const imports = new Set<string>()
 
@@ -76,30 +83,37 @@ export function analyzeUsage(targetDir: string, version?: string): UsageReport {
   }
 }
 
-export function lintProject(targetDir: string, version?: string): LintReport {
+export function lintProject(targetDir: string, version?: string, library: WotLibrary = 'ui'): LintReport {
   const dir = resolve(targetDir)
-  const files = walkFiles(dir, ['.vue'])
+  const files = projectFiles(dir, library)
   const issues: LintIssue[] = []
+  const componentIndex = (): Map<string, ComponentMeta> => new Map(listComponents(version, library).map(component => [component.tag.toLowerCase(), component]))
+  let knownByTag = library === 'x' ? componentIndex() : undefined
 
   for (const file of files) {
     const source = readFileSync(file, 'utf8')
     const parsed = parse(source, { filename: file })
     const template = parsed.descriptor.template?.content ?? ''
+    const offset = library === 'x' ? parsed.descriptor.template?.loc.start.offset ?? 0 : 0
 
     for (const match of template.matchAll(TAG_RE)) {
       const tag = match[1]?.toLowerCase()
       if (!tag)
         continue
-      if (!findComponent(tag, version)) {
+      knownByTag ??= componentIndex()
+      if (!knownByTag.has(tag)) {
         issues.push({
           file: safeRelative(dir, file),
-          line: getLineNumber(template, match.index ?? 0),
+          line: library === 'x' ? getLineNumber(source, offset + (match.index ?? 0)) : getLineNumber(template, match.index ?? 0),
           rule: 'unknown-component',
           severity: 'warning',
           message: `Unknown wot-ui component tag: ${tag}`,
         })
       }
     }
+
+    if (library === 'x')
+      continue
 
     for (const match of template.matchAll(BUTTON_RE)) {
       const attrs = (match[1] ?? match[3] ?? '').trim()
@@ -115,7 +129,7 @@ export function lintProject(targetDir: string, version?: string): LintReport {
         })
       }
 
-      const component = findComponent('wd-button', version)
+      const component = knownByTag?.get('wd-button')
       for (const prop of component?.props ?? []) {
         if (!prop.deprecated)
           continue

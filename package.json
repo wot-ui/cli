@@ -71,6 +71,7 @@
     "@vue/compiler-sfc": "catalog:cli",
     "commander": "catalog:cli",
     "jsonc-parser": "catalog:cli",
+    "semver": "catalog:cli",
     "smol-toml": "catalog:cli",
     "yaml": "catalog:cli",
     "zod": "catalog:cli"
@@ -81,6 +82,7 @@
     "@antfu/utils": "catalog:inlined",
     "@fission-ai/openspec": "catalog:",
     "@types/node": "catalog:types",
+    "@types/semver": "catalog:types",
     "@vitest/coverage-v8": "catalog:",
     "baseline-browser-mapping": "catalog:",
     "bumpp": "catalog:cli",

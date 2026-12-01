@@ -1,17 +1,19 @@
 import type { Command } from 'commander'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { selectProjectLibrary } from '../data/project-library'
 import { writeJson, writeLine } from '../utils/output'
 import { diagnoseProject } from '../utils/project'
 import { formatStatusLabel } from '../utils/terminal'
-import { addQueryOptions, normalizeQueryOptions, printError } from './shared'
+import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
 export function registerDoctorCommand(program: Command): void {
   addQueryOptions(program.command('doctor').argument('[dir]', 'Project directory', '.').description('Diagnose a wot-ui project'))
     .action((dir, options) => {
-      const query = normalizeQueryOptions(options)
       try {
-        const report = diagnoseProject(resolve(dir))
+        const library = selectProjectLibrary(resolve(dir), options.library)
+        const query = library === 'ui' ? normalizeQueryOptions(options, resolve(dir)) : { format: queryFormat(options) }
+        const report = diagnoseProject(resolve(dir), library)
         if (query.format === 'json') {
           writeJson(report)
           return
@@ -24,7 +26,7 @@ export function registerDoctorCommand(program: Command): void {
         writeLine(lines.join('\n'))
       }
       catch (error) {
-        printError(error instanceof Error ? error.message : 'Failed to diagnose project', query.format)
+        printError(error instanceof Error ? error.message : 'Failed to diagnose project', queryFormat(options))
         process.exitCode = 1
       }
     })

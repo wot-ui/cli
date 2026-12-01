@@ -39,6 +39,9 @@ catalogs:
     publint:
       specifier: ^0.3.16
       version: 0.3.16
+    semver:
+      specifier: ^7.7.3
+      version: 7.7.3
     simple-git-hooks:
       specifier: ^2.13.1
       version: 2.13.1
@@ -121,6 +124,9 @@ catalogs:
     '@types/node':
       specifier: ^25.0.1
       version: 25.0.1
+    '@types/semver':
+      specifier: ^7.7.1
+      version: 7.8.0
 
 importers:
 
@@ -141,6 +147,9 @@ importers:
       jsonc-parser:
         specifier: catalog:cli
         version: 3.3.1
+      semver:
+        specifier: catalog:cli
+        version: 7.7.3
       smol-toml:
         specifier: catalog:cli
         version: 1.7.0
@@ -166,6 +175,9 @@ importers:
       '@types/node':
         specifier: catalog:types
         version: 25.0.1
+      '@types/semver':
+        specifier: catalog:types
+        version: 7.8.0
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.0.15(vitest@4.0.15(@types/node@25.0.1)(jiti@2.6.1)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0))
@@ -1785,6 +1797,9 @@ packages:
 
   '@types/react@19.2.14':
     resolution: {integrity: sha512-ilcTH/UniCkMdtexkoCN0bI7pMcJDvmQFPvuPvmEaYA/NSfFTAgdUSLAoVjaRJm7+6PvcM+q1zYOwS4wTYMF9w==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
@@ -5302,6 +5317,8 @@ snapshots:
   '@types/react@19.2.14':
     dependencies:
       csstype: 3.2.3
+
+  '@types/semver@7.8.0': {}
 
   '@types/unist@3.0.3': {}
 
