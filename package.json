@@ -9,7 +9,7 @@
   "homepage": "https://github.com/wot-ui/open-wot#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wot-ui/open-wot.git"
+    "url": "git+https://github.com/wot-ui/cli.git"
   },
   "bugs": "https://github.com/wot-ui/open-wot/issues",
   "keywords": [

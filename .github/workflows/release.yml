@@ -7,10 +7,66 @@ on:
 
 jobs:
   release:
-    uses: sxzz/workflows/.github/workflows/release.yml@v1
-    with:
-      publish: true
-      tag: ${{ contains(github.ref_name, '-beta.') && 'beta' || '' }}
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
+    steps:
+      - name: Setup JS
+        uses: sxzz/workflows/setup-js@main
+        with:
+          fetch-all: true
+          cache: false
+
+      - name: Check release tag
+        id: metadata
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs'
+          import { env } from 'node:process'
+
+          const { name, version } = JSON.parse(readFileSync('package.json', 'utf8'))
+          if (env.GITHUB_REF_NAME !== `v${version}`) {
+            throw new Error(`Tag ${env.GITHUB_REF_NAME} does not match package version ${version}.`)
+          }
+
+          const distTag = version.includes('-beta.') ? 'beta' : 'latest'
+          appendFileSync(env.GITHUB_OUTPUT, `package_name=${name}\nversion=${version}\ndist_tag=${distTag}\n`)
+          NODE
+
+      - name: Publish to npm
+        env:
+          DIST_TAG: ${{ steps.metadata.outputs.dist_tag }}
+        run: pnpm -r publish --access public --no-git-checks --tag "$DIST_TAG"
+
+      - name: Verify public npm release
+        timeout-minutes: 7
+        env:
+          PACKAGE_NAME: ${{ steps.metadata.outputs.package_name }}
+          PACKAGE_VERSION: ${{ steps.metadata.outputs.version }}
+          DIST_TAG: ${{ steps.metadata.outputs.dist_tag }}
+        run: |
+          registry_version() {
+            npm view "$PACKAGE_NAME@$1" version --registry=https://registry.npmjs.org \
+              --prefer-online --fetch-retries=0 --fetch-timeout=8000
+          }
+
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            exact="$(registry_version "$PACKAGE_VERSION" 2>/dev/null || true)"
+            tagged="$(registry_version "$DIST_TAG" 2>/dev/null || true)"
+            if [[ "$exact" == "$PACKAGE_VERSION" && "$tagged" == "$PACKAGE_VERSION" ]]; then
+              echo "Confirmed $PACKAGE_NAME@$exact on npm with tag $DIST_TAG."
+              exit 0
+            fi
+            echo "Waiting for npm: version=${exact:-'(not visible)'}, $DIST_TAG=${tagged:-'(not visible)'}"
+            sleep 10
+          done
+
+          echo "npm did not expose $PACKAGE_NAME@$PACKAGE_VERSION with tag $DIST_TAG within 5 minutes." >&2
+          exit 1
+
+      - name: Create GitHub Release
+        run: pnpx changelogithub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
