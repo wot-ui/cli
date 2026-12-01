@@ -57,6 +57,6 @@ describe('doc command', () => {
 
     await runCli(program, ['doc', 'Button', '--version', '2.0.0'])
 
-    expect(findComponent).toHaveBeenCalledWith('Button', '2.0.0')
+    expect(findComponent).toHaveBeenCalledWith('Button', '2.0.0', 'ui')
   })
 })

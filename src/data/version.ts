@@ -1,8 +1,10 @@
-import type { VersionInfo } from '../types'
+import type { VersionInfo, WotLibrary } from '../types'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { loadVersionsFile } from './loader'
+import { maxSatisfying, rcompare, valid, validRange } from 'semver'
+import { hasMetadataFile, loadVersionsFile } from './loader'
+import { getLibrarySources } from './project-library'
 
 /** Strip semver range operators (^, ~, >=, >, <=, <, =, whitespace). */
 function stripRange(ver: string): string {
@@ -39,12 +41,29 @@ function stableV2Versions(): string[] {
  *   3. package.json dependencies[@wot-ui/ui] in cwd
  *   4. Fallback to latest stable version from versions.json
  */
-export function detectVersion(flagVersion?: string, cwd?: string): VersionInfo {
+export function detectVersion(flagVersion?: string, cwd?: string, library: WotLibrary = 'ui'): VersionInfo {
   const dir = cwd ?? process.cwd()
 
   // 1. Explicit --version flag
   if (flagVersion) {
     return { version: flagVersion, source: 'flag' }
+  }
+
+  if (library === 'x') {
+    const { npmVersion, localModule, declaration } = getLibrarySources(dir, 'x')
+    if (npmVersion)
+      return { version: npmVersion, source: 'node_modules' }
+    if (localModule?.version)
+      return { version: localModule.version, source: 'uni_modules' }
+    if (declaration && valid(declaration))
+      return { version: declaration, source: 'package.json' }
+    if (declaration && validRange(declaration)) {
+      const version = maxSatisfying(stableXVersions(), declaration)
+      if (!version)
+        throw new Error(`No bundled Wot UI X version matches ${declaration}. Use --version latest to query the latest bundled X version.`)
+      return { version, source: 'package.json' }
+    }
+    return { version: getLatestVersion('x'), source: 'fallback' }
   }
 
   // 2. node_modules/@wot-ui/ui/package.json
@@ -95,7 +114,21 @@ export function detectVersion(flagVersion?: string, cwd?: string): VersionInfo {
  *   '2.0.4'             → 'v2.0.4'       (exact patch)
  *   '2.0.0-alpha.5'     → 'v2.0.0-alpha.5' (pre-release exact)
  */
-export function resolveVersion(requested?: string): string {
+export function resolveVersion(requested?: string, library: WotLibrary = 'ui'): string {
+  if (library === 'x') {
+    if (!requested && hasMetadataFile('x'))
+      return 'x'
+    const normalized = requested?.trim() || 'latest'
+    const version = normalized === 'latest'
+      ? stableXVersions()[0]
+      : /^\d+\.\d+$/.test(normalized)
+        ? loadVersionsFile().x?.[normalized]
+        : valid(normalized)
+    const key = `x-${version}`
+    if (!version || !hasMetadataFile(key))
+      throw new Error(`Wot UI X version ${normalized} is not available in the bundled data.`)
+    return key
+  }
   if (!requested || requested === 'v2')
     return 'v2'
 
@@ -132,7 +165,17 @@ export function resolveVersion(requested?: string): string {
   throw new Error(`Unsupported wot-ui version: ${requested}`)
 }
 
-export function getLatestVersion(): string {
+function stableXVersions(): string[] {
+  const versions = loadVersionsFile()
+  // Exact patch keys keep compatible earlier patches available for range matching.
+  return [...new Set(Object.values(versions.x ?? {}))]
+    .filter(version => valid(version) && !version.includes('-'))
+    .sort(rcompare)
+}
+
+export function getLatestVersion(library: WotLibrary = 'ui'): string {
+  if (library === 'x')
+    return stableXVersions()[0] ?? 'latest'
   const stable = stableV2Versions()
   return stable.at(-1) ?? loadVersionsFile().v2?.['2.0'] ?? '2.0.0'
 }

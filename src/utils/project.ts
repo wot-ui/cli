@@ -1,6 +1,7 @@
-import type { DoctorCheck, DoctorReport } from '../types'
+import type { DoctorCheck, DoctorReport, WotLibrary } from '../types'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { getLibrarySources } from '../data/project-library'
 
 interface PackageJsonLike {
   dependencies?: Record<string, string>
@@ -29,10 +30,25 @@ function createCheck(name: string, status: DoctorCheck['status'], message: strin
   return { name, status, severity: status === 'fail' ? 'error' : 'warning', message, suggestion }
 }
 
-export function diagnoseProject(targetDir: string): DoctorReport {
+export function diagnoseProject(targetDir: string, library: WotLibrary = 'ui'): DoctorReport {
   const dir = resolve(targetDir)
   const pkg = readPackageJson(dir)
   const checks: DoctorCheck[] = []
+
+  if (library === 'x') {
+    const { npmVersion, localModule, declaration } = getLibrarySources(dir, 'x')
+    if (npmVersion)
+      checks.push(createCheck('wot-ui-installed', 'pass', `Detected @wot-ui/x@${npmVersion} in node_modules.`))
+    else if (localModule)
+      checks.push(createCheck('wot-ui-installed', 'pass', `Detected Wot UI X ${localModule.version} in ${localModule.path}.`))
+    else if (declaration)
+      checks.push(createCheck('wot-ui-installed', 'pass', `Detected @wot-ui/x@${declaration} in package.json.`))
+    else
+      checks.push(createCheck('wot-ui-installed', 'fail', 'No Wot UI X package or module detected.', 'Install @wot-ui/x or add uni_modules/wot-ui-x.'))
+    if (pkg)
+      checks.unshift(createCheck('package-json', 'pass', 'package.json found.'))
+    return { dir, checks }
+  }
 
   if (!pkg) {
     checks.push(createCheck('package-json', 'fail', 'No package.json found in target directory.', 'Run the command in a project root or pass a directory containing package.json.'))

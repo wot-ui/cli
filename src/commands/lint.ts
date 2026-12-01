@@ -4,14 +4,14 @@ import process from 'node:process'
 import { writeJson, writeLine } from '../utils/output'
 import { lintProject } from '../utils/scanner'
 import { formatStatusLabel } from '../utils/terminal'
-import { addQueryOptions, normalizeQueryOptions, printError } from './shared'
+import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
 export function registerLintCommand(program: Command): void {
   addQueryOptions(program.command('lint').argument('[dir]', 'Project directory', '.').description('Lint wot-ui usage'))
     .action((dir, options) => {
-      const query = normalizeQueryOptions(options)
       try {
-        const report = lintProject(resolve(dir), query.version)
+        const query = normalizeQueryOptions(options, resolve(dir))
+        const report = lintProject(resolve(dir), query.version, query.library)
         if (query.format === 'json') {
           writeJson(report)
           return
@@ -29,7 +29,7 @@ export function registerLintCommand(program: Command): void {
         writeLine(lines.join('\n'))
       }
       catch (error) {
-        printError(error instanceof Error ? error.message : 'Failed to lint project', query.format)
+        printError(error instanceof Error ? error.message : 'Failed to lint project', queryFormat(options))
         process.exitCode = 1
       }
     })

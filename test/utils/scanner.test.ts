@@ -2,12 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findComponent, listComponents } from '../../src/data/metadata'
+import { listComponents } from '../../src/data/metadata'
 import { analyzeUsage, lintProject } from '../../src/utils/scanner'
 
 vi.mock('../../src/data/metadata', () => ({
   listComponents: vi.fn(),
-  findComponent: vi.fn(),
 }))
 
 const tempDirs: string[] = []
@@ -29,22 +28,9 @@ afterEach(() => {
 describe('utils/scanner', () => {
   beforeEach(() => {
     vi.mocked(listComponents).mockReturnValue([
-      { name: 'Button', tag: 'wd-button' },
-      { name: 'Cell', tag: 'wd-cell' },
+      { name: 'Button', tag: 'wd-button', props: [{ name: 'old-type', deprecated: true, replacement: 'type' }] },
+      { name: 'Cell', tag: 'wd-cell', props: [] },
     ] as any)
-
-    vi.mocked(findComponent).mockImplementation((name) => {
-      const lower = String(name).toLowerCase()
-      if (lower === 'wd-button' || lower === 'button') {
-        return {
-          name: 'Button',
-          props: [{ name: 'old-type', deprecated: true, replacement: 'type' }],
-        } as any
-      }
-      if (lower === 'wd-cell' || lower === 'cell')
-        return { name: 'Cell', props: [] } as any
-      return undefined
-    })
   })
 
   it('analyzes component usage and imports from vue files', () => {

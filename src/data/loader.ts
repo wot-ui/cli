@@ -44,3 +44,7 @@ export function loadVersionsFile(): VersionsFile {
 export function loadMetadataFile(versionKey: string): MetadataFile {
   return readJsonFile<MetadataFile>(versionKey)
 }
+
+export function hasMetadataFile(versionKey: string): boolean {
+  return existsSync(join(dataDir, `${versionKey}.json`)) || existsSync(join(dataDir, `${versionKey}.json.gz`))
+}

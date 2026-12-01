@@ -75,6 +75,7 @@ export interface ComponentSummary {
 export interface MetadataFile {
   version: string
   generatedAt: string
+  source?: { revision: string, docs: string }
   components: ComponentMeta[]
   changelog?: ChangelogEntry[]
 }
@@ -87,14 +88,18 @@ export type VersionsFile = Record<string, Record<string, string>>
 
 export interface VersionInfo {
   version: string
-  source: 'flag' | 'node_modules' | 'package.json' | 'fallback'
+  source: 'flag' | 'node_modules' | 'uni_modules' | 'package.json' | 'fallback'
 }
+
+export const wotLibraries = ['ui', 'x'] as const
+export type WotLibrary = typeof wotLibraries[number]
 
 export type OutputFormat = 'json' | 'markdown' | 'text'
 
 export interface QueryOptions {
   format: OutputFormat
   version?: string
+  library: WotLibrary
 }
 
 export interface UsageEntry {

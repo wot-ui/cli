@@ -30,7 +30,7 @@
 
 ---
 
-组件文档不应该只能被人阅读。Open Wot 将 wot-ui v2 的组件知识打包成离线数据，并通过 CLI、MCP 和 Skills 提供给开发者与 AI Agent。
+组件文档不应该只能被人阅读。Open Wot 将经典 Wot UI v2 的组件知识打包成离线数据，并通过 CLI、MCP 和 Skills 提供给开发者与 AI Agent。CLI 和 MCP 也提供独立的 Wot UI X 离线知识。
 
 - **不猜 API**：查询真实的 props、events、slots、CSS 变量和 demo 源码。
 - **版本对得上**：自动识别项目依赖，也可以精确查询指定的 wot-ui 版本。
@@ -215,8 +215,8 @@ wot token Button
 | 命令 | 用途 |
 | --- | --- |
 | `wot doctor [dir]` | 检查依赖、运行环境和基础集成 |
-| `wot usage [dir]` | 统计 `.vue` 文件中的 `wd-*` 使用情况 |
-| `wot lint [dir]` | 检查未知组件、空按钮等问题 |
+| `wot usage [dir]` | 统计 `.vue` 文件中的 `wd-*` 使用情况，X 项目还扫描 `.uvue` |
+| `wot lint [dir]` | 按所选组件库检查静态组件用法 |
 
 ### 版本与结构化输出
 
@@ -227,6 +227,22 @@ wot list --version latest --format json
 ```
 
 不传 `--version` 时，CLI 会依次检查项目安装版本、依赖声明和最新离线数据。查询命令支持 `--format text|json|markdown`；结构化结果写入 stdout，诊断信息保持在 stderr。
+
+### 查询 Wot UI X
+
+Wot UI X 首个离线快照对应 `@wot-ui/x` `2.5.0`。在只使用 X 库的项目根目录运行查询，CLI 会自动识别 npm 安装、依赖声明或根目录及 `src` 下的 `uni_modules/wot-ui-x`。从双库项目或其他目录查询时，可以显式指定组件库。版本号只在已选定的组件库中解析。
+
+```bash
+wot info Button --library x --version 2.5.0
+wot doc Popup --library x
+wot demo Button demo-page --library x
+wot token Input --library x
+wot info Button --library ui --version latest
+wot doctor ./my-uni-app-x --library x
+wot lint ./my-uni-app-x --library x
+```
+
+X 的 `token` 返回 `themeVars` 支持的公开键和已知默认值。X 项目的 `usage` 和 `lint` 检查 `.vue`、`.uvue` 中可静态读取的组件用法。UTS 类型检查及平台编译由项目工具链完成。
 
 ## 只配置 MCP
 
@@ -342,12 +358,14 @@ wot mcp serve                            # 语义明确的等价写法
 | --- | --- |
 | `wot_status` | Server、CLI 版本与更新状态 |
 | `wot_list` | 组件发现与摘要 |
-| `wot_info` | props、events、slots、CSS 变量 |
+| `wot_info` | props、events、slots、经典库 CSS 变量或 X 主题令牌 |
 | `wot_doc` | 完整组件文档 |
 | `wot_demo` | demo 摘要或指定示例源码 |
-| `wot_token` | 组件 CSS 变量 |
+| `wot_token` | 经典库 CSS 变量或 X 主题令牌 |
 | `wot_changelog` | 版本与组件更新记录 |
 | `wot_lint` | 项目中的 wot-ui 使用问题 |
+
+除 `wot_status` 外，以上工具都接受可选的 `library`。省略时使用经典库。查询 X 时传入 `library: "x"`，调用参数例如 `wot_info` 的 `{"component":"Button","library":"x","version":"2.5.0"}`。`wot_lint` 也可传入 `dir` 来检查目标项目。
 
 </details>
 
@@ -480,25 +498,33 @@ CI 会在 Node.js 20/22 以及 Ubuntu、Windows、macOS 上执行对应检查。
 
 ### 更新离线数据
 
+每日同步分别读取 npm 上的 `@wot-ui/ui` 和 `@wot-ui/x` 稳定版本。经典库同步到已发布版本，X 会在提取前核对发行标签、源码与 npm 制品。任一库有数据变更时，工作流会更新同一个数据同步 PR。手动提供 `wot_ref` 可指定经典库来源。
+
 ```bash
 pnpm sync:clone       # 同步全部 stable 快照
 pnpm extract:clone    # 只提取最新版本
 ```
 
-已有本地 wot-ui 仓库时：
+已有本地 wot-ui 仓库时，先获取最新标签，再执行同步或提取。
 
 ```bash
 pnpm sync --wot-dir ../wot-ui
 pnpm extract --wot-dir ../wot-ui --output data/v2.0.4.json
 ```
 
+提取 X 数据时，先在独立目录检出与 npm 制品核对过的上游发行提交。`2.5.0` 对应提交 `60c1c5b2a60df0bcd28a5c3496ebe876efa9c8a2`。提取器读取同一提交中的 X 包清单、`docs/x/component/` 和演示页，并分别更新 X 快照与版本索引。
+
+```bash
+pnpm extract --wot-dir /path/to/wot-ui-release --library x --expect-version 2.5.0 --output data/x.json
+```
+
 修改 CLI、MCP、数据提取、Skill 或发布文件时，需要执行的定向验证不同。完整仓库结构、验证矩阵、打包与提交流程见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 当前边界
 
-- 当前仅支持 wot-ui v2。
+- 经典 Wot UI v2 和 Wot UI X 的可查版本以随包离线索引为准。X 更新记录取自上游模块，缺少对应条目的版本返回空结果。
 - DeepSeek Harness 不支持 MCP prompt templates；极简模式和自定义 profile 可能缺少 MCP、Skill 或 Instructions 能力。
-- `usage` 与 `lint` 聚焦 `.vue` 文件中的 `<wd-*>` 标签及相关 import。
+- `usage` 与 `lint` 聚焦应用中的 `<wd-*>` 标签及相关 import，X 模式同时读取 `.vue` 和 `.uvue`。
 - 提取脚本优先从 SCSS 解析 CSS 变量，必要时回退到 Markdown 表格。
 
 ## License
