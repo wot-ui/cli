@@ -13,6 +13,9 @@ import { detectVersion, getLatestVersion, resolveVersion } from '../src/data/ver
 
 const cliEntry = resolve('src/index.ts')
 const cliArgs = ['--import', import.meta.resolve('tsx'), cliEntry]
+const childTimeoutMs = 10_000
+// Each CLI integration test launches several Node processes on the CI runner.
+const integrationTimeoutMs = 30_000
 
 interface RpcReply {
   result?: { tools?: Array<{ name: string }>, content?: Array<{ text: string }>, isError?: boolean }
@@ -37,11 +40,15 @@ describe('wot UI X offline support', () => {
   }
 
   function run(args: string[], cwd = project) {
-    return spawnSync(process.execPath, [...cliArgs, ...args], {
+    const result = spawnSync(process.execPath, [...cliArgs, ...args], {
       cwd,
       env: { ...process.env, WOT_DISABLE_UPDATE_CHECK: '1' },
       encoding: 'utf8',
+      timeout: childTimeoutMs,
     })
+    if (result.error)
+      throw result.error
+    return result
   }
 
   it('resolves classic and X snapshots independently at the same version', () => {
@@ -80,7 +87,7 @@ describe('wot UI X offline support', () => {
     expect(ambiguous.status).toBe(1)
     expect(JSON.parse(ambiguous.stdout)).toMatchObject({ error: true, message: expect.stringContaining('--library') })
     expect(run(['info', 'Input', '--format', 'json', '--library', 'x']).status).toBe(0)
-  })
+  }, integrationTimeoutMs)
 
   it('diagnoses and scans files in the requested directory while excluding vendor sources', () => {
     file('uni_modules/wot-ui-x/package.json', '{"version":"2.5.0"}')
@@ -97,7 +104,7 @@ describe('wot UI X offline support', () => {
     expect(lint).toMatchObject({ scannedFiles: 2, issues: [{ file: 'Page.uvue', line: 5, rule: 'unknown-component' }] })
     const classic = JSON.parse(run(['usage', project, '--library', 'ui', '--format', 'json']).stdout) as UsageReport
     expect(classic.components.find(component => component.tag === 'wd-button')?.files).toEqual(['Card.vue'])
-  })
+  }, integrationTimeoutMs)
 
   it('serves X queries through MCP stdio and keeps the default classic in an X project', async () => {
     file('uni_modules/wot-ui-x/package.json', '{"version":"2.5.0"}')
@@ -126,7 +133,7 @@ describe('wot UI X offline support', () => {
         const timer = setTimeout(() => {
           pending.delete(id)
           reject(new Error(`MCP request timed out: ${method}`))
-        }, 3000)
+        }, childTimeoutMs)
         pending.set(id, (reply) => {
           clearTimeout(timer)
           pending.delete(id)
@@ -156,5 +163,5 @@ describe('wot UI X offline support', () => {
       child.kill()
       await closed
     }
-  }, 15_000)
+  }, integrationTimeoutMs)
 })
