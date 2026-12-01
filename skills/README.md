@@ -13,6 +13,8 @@ Skills 是 AI 的“超能力模板”，是一套完整的、可复用的、能
 | `wot-ui-unocss-preset-guide` | 指导安装、配置并使用 `@wot-ui/unocss-preset`。 | 预设接入、`unocss.config.ts` 配置（如 `presetWot`）、`prefix/preflight/baseTokens` 使用示例、类名不生效/自动补全不出现等问题排查。 | [SKILL.md](./wot-ui-unocss-preset-guide/SKILL.md) |
 | `create-wot-ui-theme` | 生成 wot-ui 单文件主题 SCSS 的专项技能。 | 需要为 wot-ui 定制品牌主题，且要求遵循"单文件包含 mixin 和挂载选择器、App.vue 仅作 `@use` 引入"的约束时使用。 | [SKILL.md](./create-wot-ui-theme/SKILL.md) |
 | `migrate-v1-to-v2` | 将项目从 `wot-design-uni`（v1）迁移到 `@wot-ui/ui`（v2）的专项技能。 | 替换包名/路径、迁移组件 API、表单校验体系和内置图标名称，修复 v2 不兼容变更导致的编译、空图标或运行时报错。 | [SKILL.md](./migrate-v1-to-v2/SKILL.md) |
+| `migrate-uni-app-to-x` | 评估并实施 uni-app 到 uni-app x 的迁移。 | 迁移应用、页面、组件或公共逻辑，核对目标工具链和渲染模式，保留既有业务行为并分平台验证。 | [SKILL.md](./migrate-uni-app-to-x/SKILL.md) |
+| `migrate-wot-ui-to-x` | 将业务项目实际使用的 Wot UI 迁移到 Wot UI X。 | 切换依赖与导入，适配组件 API、主题、国际化和弹层，回归受影响的业务流程。项目同时迁移框架时可搭配 `migrate-uni-app-to-x`。 | [SKILL.md](./migrate-wot-ui-to-x/SKILL.md) |
 | `starter-cleaner` | 将 wot-starter v2 模板精简为最小可开发状态。 | 清理模板文档、示例分包、生成文件和 monorepo 配置，并同步整理 Vite 与 `package.json` 配置。 | [SKILL.md](./starter-cleaner/SKILL.md) |
 
 ## 安装
@@ -20,9 +22,15 @@ Skills 是 AI 的“超能力模板”，是一套完整的、可复用的、能
 推荐使用脚本安装 Skills，可以根据实际需求选择安装项：
 
 ```sh
-pnpx skills add wot-ui/open-wot
+pnpx skills add wot-ui/cli
 # or
-npx skills add wot-ui/open-wot
+npx skills add wot-ui/cli
+```
+
+两个迁移 Skill 可以按需一起安装：
+
+```sh
+npx skills add wot-ui/cli --skill migrate-uni-app-to-x --skill migrate-wot-ui-to-x
 ```
 
 ## 延伸阅读

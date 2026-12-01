@@ -5,7 +5,12 @@ export default antfu(
   {
     type: 'lib',
     pnpm: true,
-    ignores: ['apps/website/**', 'skills/**/*.md'],
+    ignores: [
+      'apps/website/**',
+      'skills/**/*.md',
+      // Preserve the upstream migration skill metadata and evaluation fixtures as published.
+      'skills/{migrate-uni-app-to-x,migrate-wot-ui-to-x}/{agents,evals}/**',
+    ],
   },
   {
     rules: {

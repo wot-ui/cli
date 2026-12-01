@@ -176,6 +176,17 @@ wot agent init --client claude --with skill,instructions
 
 </details>
 
+### 迁移到 uni-app x 的 Skills
+
+- `migrate-uni-app-to-x` 用于迁移应用、页面和业务组件，并对照验证各目标平台的行为。
+- `migrate-wot-ui-to-x` 用于将业务项目从 Wot UI 切换到 Wot UI X，适配组件 API、主题和弹层。
+
+在业务项目根目录按需安装。项目同时迁移框架和组件库时，可以安装两个 Skill。
+
+```bash
+npx skills add wot-ui/cli --skill migrate-uni-app-to-x --skill migrate-wot-ui-to-x
+```
+
 ## 在终端使用
 
 推荐全局安装：
