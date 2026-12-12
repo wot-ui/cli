@@ -9,6 +9,10 @@ on:
         description: 经典 Wot UI 的分支、tag 或 commit（留空则同步已发布版本）
         required: false
         default: ''
+      force:
+        description: 强制重建指定经典版，留空引用则重建已发布范围的经典版和当前 X 版
+        type: boolean
+        default: false
   repository_dispatch:
     types:
       - wot-ui-release
@@ -20,6 +24,8 @@ concurrency:
 jobs:
   sync-data:
     runs-on: ubuntu-latest
+    env:
+      FORCE_SYNC: ${{ inputs.force && 'true' || 'false' }}
     permissions:
       contents: write
       pull-requests: write
@@ -59,13 +65,13 @@ jobs:
             return !current || gt(version, current) || (version === current && !existsSync(exactSnapshot))
           }
 
-          const { GITHUB_EVENT_NAME, GITHUB_OUTPUT, SOURCE_REF, UI_VERSION, X_VERSION } = env
+          const { GITHUB_EVENT_NAME, GITHUB_OUTPUT, SOURCE_REF, UI_VERSION, X_VERSION, FORCE_SYNC } = env
           if (/[\r\n]/.test(SOURCE_REF)) throw new Error('Invalid source ref')
           const ui = needsSync(UI_VERSION, 'data/v2.json', `data/v${UI_VERSION}.json`)
           const x = needsSync(X_VERSION, 'data/x.json', `data/x-${X_VERSION}.json`)
           appendFileSync(GITHUB_OUTPUT, [
             `ui=${ui || GITHUB_EVENT_NAME !== 'schedule'}`,
-            `x=${x}`,
+            `x=${x || (FORCE_SYNC === 'true' && !SOURCE_REF)}`,
             `source_ref=${SOURCE_REF}`,
             `ui_version=${UI_VERSION}`,
             `x_version=${X_VERSION}`,
@@ -83,7 +89,10 @@ jobs:
         if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref == ''
         env:
           UI_VERSION: ${{ steps.check.outputs.ui_version }}
-        run: pnpm sync --wot-dir .cache/wot-ui --through-version "$UI_VERSION"
+        run: |
+          args=(--wot-dir .cache/wot-ui --through-version "$UI_VERSION")
+          if [[ "$FORCE_SYNC" == true ]]; then args+=(--force); fi
+          pnpm sync "${args[@]}"
 
       - name: Checkout requested classic Wot UI ref
         if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref != ''
@@ -96,7 +105,12 @@ jobs:
 
       - name: Extract requested classic snapshot
         if: steps.check.outputs.ui == 'true' && steps.check.outputs.source_ref != ''
-        run: pnpm extract --wot-dir .cache/wot-ui --output data/v2.json
+        env:
+          SOURCE_REF: ${{ steps.check.outputs.source_ref }}
+        run: |
+          args=(--wot-dir .cache/wot-ui --output data/v2.json --source-ref "$SOURCE_REF")
+          if [[ "$FORCE_SYNC" == true ]]; then args+=(--force); fi
+          pnpm extract "${args[@]}"
 
       - name: Checkout published Wot UI X tag
         if: steps.check.outputs.x == 'true'
@@ -119,6 +133,13 @@ jobs:
           node scripts/verify-x-release.mjs .cache/wot-ui-x "$X_VERSION" "$package_dir/package"
           pnpm extract --wot-dir .cache/wot-ui-x --library x --expect-version "$X_VERSION" --output data/x.json
 
+      - name: Check metadata quality
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .cache
+          node --import tsx scripts/check-metadata.ts | tee .cache/metadata-report.md "$GITHUB_STEP_SUMMARY"
+
       - name: Validate synced data
         if: steps.check.outputs.ui == 'true' || steps.check.outputs.x == 'true'
         run: |
@@ -132,8 +153,6 @@ jobs:
           branch: chore/sync-wot-ui-data
           commit-message: 'chore: sync wot-ui data'
           title: 'chore: sync wot-ui data'
-          body: |
-            Synced published Wot UI and Wot UI X metadata as needed.
-
-            This PR was generated automatically by `.github/workflows/sync.yml`.
+          body-path: .cache/metadata-report.md
+          add-paths: data/*.json
           delete-branch: true

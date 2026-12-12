@@ -509,18 +509,31 @@ CI 会在 Node.js 20/22 以及 Ubuntu、Windows、macOS 上执行对应检查。
 
 ### 更新离线数据
 
-每日同步分别读取 npm 上的 `@wot-ui/ui` 和 `@wot-ui/x` 稳定版本。经典库同步到已发布版本，X 会在提取前核对发行标签、源码与 npm 制品。任一库有数据变更时，工作流会更新同一个数据同步 PR。手动提供 `wot_ref` 可指定经典库来源。
+每日同步分别读取 npm 上的 `@wot-ui/ui` 和 `@wot-ui/x` 稳定版本。经典库按发行标签同步，核对根目录和组件包清单版本，兼容 `src/` 与 `uni-app/src/` 两种布局。X 会在提取前核对发行标签、源码与 npm 制品。任一库有数据变更时，工作流会更新同一个数据同步 PR。
+
+在 GitHub Actions 的 **Sync Wot UI Data** 中手动运行时，可按需选择同步范围。
+
+| `wot_ref` | `force` | 行为 |
+| --- | --- | --- |
+| 留空 | 关闭 | 增量同步，跳过已有快照 |
+| 留空 | 开启 | 重新提取截至 npm 当前稳定版的所有经典版稳定标签，并重新核验和提取当前 X 发行版 |
+| 指定标签、分支或提交 | 关闭 | 提取指定经典版，已有同版本快照内容不一致时提示开启 `force` |
+| 指定标签、分支或提交 | 开启 | 强制修复指定经典版，例如 `v2.5.0`。X 仍按常规版本检查决定是否更新 |
+
+历史版与预发布版不会覆盖最新稳定版。每次同步都会检查两库的组件、属性、事件、插槽、示例和主题变量，结果写入任务摘要及同步 PR。已有文件与当前提交的同名文件比较，新增快照与同库原默认数据比较。任一条目数或覆盖组件数下降至少 20%、组件少于 50 个、任一类别覆盖不足 40% 的组件，或默认数据与版本快照不一致，都会阻止创建或更新 PR。遇到异常时先核对上游变动和提取结果，`force` 仍执行所有检查。
 
 ```bash
 pnpm sync:clone       # 同步全部 stable 快照
 pnpm extract:clone    # 只提取最新版本
 ```
 
-已有本地 wot-ui 仓库时，先获取最新标签，再执行同步或提取。
+`pnpm sync` 会切换上游检出的标签，请使用独立的上游副本并先获取最新标签。单版本提取前应先检出对应版本。
 
 ```bash
 pnpm sync --wot-dir ../wot-ui
-pnpm extract --wot-dir ../wot-ui --output data/v2.0.4.json
+pnpm sync --wot-dir ../wot-ui --through-version 2.5.1 --force
+pnpm extract --wot-dir ../wot-ui --expect-version 2.5.0 --output data/v2.json --force
+node --import tsx scripts/check-metadata.ts
 ```
 
 提取 X 数据时，先在独立目录检出与 npm 制品核对过的上游发行提交。`2.5.0` 对应提交 `60c1c5b2a60df0bcd28a5c3496ebe876efa9c8a2`。提取器读取同一提交中的 X 包清单、`docs/x/component/` 和演示页，并分别更新 X 快照与版本索引。

@@ -1,8 +1,10 @@
 import type { ChangelogEntry, ComponentMeta, CssVarMeta, DemoMeta, EventMeta, MetadataFile, PropMeta, SlotMeta, VersionsFile } from '../src/types'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 
 import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import { gt, prerelease, valid } from 'semver'
+import { applyChangePlan } from '../src/application/change-plan'
 import { extractX } from './extract-x'
 
 interface CliArgs {
@@ -10,6 +12,8 @@ interface CliArgs {
   output?: string
   library?: string
   expectVersion?: string
+  force?: boolean
+  sourceRef?: string
 }
 
 interface HeadingMatch {
@@ -39,15 +43,18 @@ function parseArgs(argv: string[]): CliArgs {
   const args: CliArgs = {}
   for (let index = 0; index < argv.length; index += 1) {
     const current = argv[index]
-    const next = argv[index + 1]
-    if (current === '--wot-dir')
-      args.wotDir = next
-    if (current === '--output')
-      args.output = next
-    if (current === '--library')
-      args.library = next ?? ''
-    if (current === '--expect-version')
-      args.expectVersion = next
+    if (current === '--force')
+      args.force = true
+    else if (current === '--wot-dir')
+      args.wotDir = argv[++index]
+    else if (current === '--output')
+      args.output = argv[++index]
+    else if (current === '--library')
+      args.library = argv[++index] ?? ''
+    else if (current === '--expect-version')
+      args.expectVersion = argv[++index] ?? ''
+    else if (current === '--source-ref')
+      args.sourceRef = argv[++index]
   }
   return args
 }
@@ -170,13 +177,13 @@ function parseScssVariables(scssContent: string): CssVarMeta[] {
   return variables
 }
 
-function extractCssVarsFromScss(wotDir: string, componentDocPath: string): CssVarMeta[] {
+function extractCssVarsFromScss(componentsDir: string, componentDocPath: string): CssVarMeta[] {
   const componentId = basename(componentDocPath, '.md')
   const targetComponents = COMPONENT_MAP[componentId] || [`wd-${componentId}`]
   const variables: CssVarMeta[] = []
 
   for (const componentName of targetComponents) {
-    const scssPath = join(wotDir, 'src', 'uni_modules', 'wot-ui', 'components', componentName, 'index.scss')
+    const scssPath = join(componentsDir, componentName, 'index.scss')
     if (!existsSync(scssPath))
       continue
 
@@ -225,15 +232,24 @@ function inferTag(filePath: string): string {
   return `wd-${fileName}`
 }
 
-function readWotVersion(wotDir: string): string {
-  const pkgPath = join(wotDir, 'package.json')
-  if (!existsSync(pkgPath))
-    return 'unknown'
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
-  return pkg.version ?? 'unknown'
+function readWotVersion(wotDir: string, componentsDir: string, args: CliArgs, output: string): string {
+  const { version } = JSON.parse(readFileSync(join(wotDir, 'package.json'), 'utf8'))
+  const pkg = JSON.parse(readFileSync(join(dirname(componentsDir), 'package.json'), 'utf8'))
+  if (typeof version !== 'string' || valid(version) !== version || !version.startsWith('2.')
+    || pkg.name !== '@wot-ui/ui' || pkg.version !== version) {
+    throw new Error(`Invalid classic Wot UI manifests: root ${version}, module ${pkg.name}@${pkg.version}`)
+  }
+  const ref = args.sourceRef?.replace(/^refs\/tags\//, '')
+  const tagVersion = ref && valid(ref) ? ref.replace(/^v/, '') : undefined
+  const outputVersion = /^v(\d+\..+)\.json$/.exec(basename(output))?.[1]
+  for (const expected of [args.expectVersion, tagVersion, outputVersion]) {
+    if (expected !== undefined && version !== expected)
+      throw new Error(`Expected classic Wot UI ${expected}, got ${version}`)
+  }
+  return version
 }
 
-function parseComponentMarkdown(filePath: string, wotDir: string, version: string): ComponentMeta {
+function parseComponentMarkdown(filePath: string, componentsDir: string, version: string): ComponentMeta {
   const markdown = readFileSync(filePath, 'utf8')
   const titleLine = markdown.split('\n').find(line => line.startsWith('# '))?.replace(/^#\s+/, '') ?? basename(filePath, '.md')
   const [name, nameZh = ''] = titleLine.split(/\s+/)
@@ -242,7 +258,7 @@ function parseComponentMarkdown(filePath: string, wotDir: string, version: strin
   const eventsSection = findSection(markdown, 'Events')
   const slotsSection = findSection(markdown, 'Slots')
   const cssVarsSection = findSection(markdown, 'CSS 变量')
-  const cssVars = extractCssVarsFromScss(wotDir, filePath)
+  const cssVars = extractCssVarsFromScss(componentsDir, filePath)
 
   return {
     name,
@@ -318,6 +334,9 @@ async function main(): Promise<void> {
     throw new Error('Invalid --library. Use --library ui or --library x.')
   const docsDir = join(wotDir, 'docs', 'component')
   const changelogPath = join(wotDir, 'docs', 'guide', 'changelog.md')
+  const componentsPath = join('src', 'uni_modules', 'wot-ui', 'components')
+  const nestedComponentsDir = join(wotDir, 'uni-app', componentsPath)
+  const componentsDir = existsSync(nestedComponentsDir) ? nestedComponentsDir : join(wotDir, componentsPath)
 
   logStep('🚀', `source: ${wotDir}`)
   logStep('📦', `output: ${outputFile}`)
@@ -328,11 +347,11 @@ async function main(): Promise<void> {
   const componentFiles = readdirSync(docsDir).filter(file => file.endsWith('.md'))
   logStep('📚', `found ${componentFiles.length} component docs in ${docsDir}`)
 
-  const version = readWotVersion(wotDir)
+  const version = readWotVersion(wotDir, componentsDir, args, outputFile)
   logStep('🏷️', `wot-ui version: ${version}`)
 
   const components = componentFiles
-    .map(file => parseComponentMarkdown(join(docsDir, file), wotDir, version))
+    .map(file => parseComponentMarkdown(join(docsDir, file), componentsDir, version))
     .filter(component => component.name && component.tag)
     .sort((left, right) => left.name.localeCompare(right.name))
 
@@ -346,44 +365,53 @@ async function main(): Promise<void> {
     changelog,
   }
 
-  mkdirSync(dirname(outputFile), { recursive: true })
-
-  // Write snapshot file (data/v{version}.json). Skip if already exists.
-  const snapshotFile = join(dirname(outputFile), `v${version}.json`)
-  if (snapshotFile !== outputFile) {
-    if (!existsSync(snapshotFile)) {
-      writeFileSync(snapshotFile, `${JSON.stringify(metadata, null, 2)}\n`)
-      logStep('📸', `wrote snapshot to ${snapshotFile}`)
-    }
-    else {
-      logStep('⏭️', `snapshot ${snapshotFile} already exists, skipping`)
-    }
+  const allowedRoot = dirname(outputFile)
+  mkdirSync(allowedRoot, { recursive: true })
+  const read = (path: string) => existsSync(path) ? readFileSync(path, 'utf8') : undefined
+  const serialize = (data: unknown) => `${JSON.stringify(data, null, 2)}\n`
+  const snapshotFile = join(allowedRoot, `v${version}.json`)
+  const alias = join(allowedRoot, 'v2.json')
+  const versionsPath = join(allowedRoot, 'versions.json')
+  const previousIndex = read(versionsPath)
+  const index: VersionsFile = JSON.parse(previousIndex ?? '{}')
+  const previous = read(snapshotFile)
+  const current = read(alias)
+  const currentVersion = current && JSON.parse(current).version
+  const stable = !prerelease(version)
+  if (stable) {
+    index.v2 ??= {}
+    const minor = version.split('.').slice(0, 2).join('.')
+    if (!index.v2[minor] || gt(version, index.v2[minor]))
+      index.v2[minor] = version
   }
 
-  // Write the requested output file (major alias or snapshot when called from sync.ts)
-  writeFileSync(outputFile, `${JSON.stringify(metadata, null, 2)}\n`)
-  logStep('✅', `wrote to ${outputFile}`)
-
-  // Update versions.json (nested format: { "v2": { "2.0": "2.0.4" } })
-  const versionsPath = join(dirname(outputFile), 'versions.json')
-  const versionsIndex: VersionsFile = existsSync(versionsPath)
-    ? JSON.parse(readFileSync(versionsPath, 'utf8'))
-    : {}
-  if (!versionsIndex.v2)
-    versionsIndex.v2 = {}
-  // Only stable releases (no pre-release suffix) go into the minor→patch map.
-  // Only update if the new patch is newer than what is already recorded.
-  if (!version.includes('-')) {
-    const parts = version.split('.')
-    const minorKey = `${parts[0]}.${parts[1]}`
-    const existing = versionsIndex.v2[minorKey]
-    const existingPatch = existing ? Number(existing.split('.').at(-1)) : -1
-    const newPatch = Number(parts[2])
-    if (newPatch >= existingPatch)
-      versionsIndex.v2[minorKey] = version
+  let snapshot = serialize(metadata)
+  if (previous) {
+    const original = JSON.parse(previous)
+    if (serialize({ ...metadata, generatedAt: original.generatedAt }) === previous)
+      snapshot = previous
+    else if (!args.force && outputFile !== snapshotFile)
+      throw new Error(`Snapshot ${snapshotFile} differs. Use --force to rebuild it.`)
   }
-  writeFileSync(versionsPath, `${JSON.stringify(versionsIndex, null, 2)}\n`)
-  logStep('📝', `updated versions to ${versionsPath}`)
+  const changes = [
+    { path: snapshotFile, before: previous, after: snapshot },
+    { path: versionsPath, before: previousIndex, after: serialize(index) },
+  ]
+  if (stable && (outputFile === alias || currentVersion === version)
+    && ![currentVersion, ...Object.values(index.v2)].some(value => value && gt(value, version))) {
+    changes.push({ path: alias, before: current, after: snapshot })
+  }
+  if (outputFile !== alias && outputFile !== snapshotFile)
+    changes.push({ path: outputFile, before: read(outputFile), after: snapshot })
+  const result = await applyChangePlan({
+    id: `wot-ui-${version}`,
+    summary: 'Update classic Wot UI offline data',
+    requiresConfirmation: false,
+    warnings: [],
+    changes: changes.filter(change => change.before !== change.after)
+      .map(change => ({ ...change, allowedRoot, type: 'write-file', reason: 'Update classic Wot UI offline snapshot' })),
+  })
+  logStep('✅', `${result.applied.length} files changed`)
 }
 
 main().catch((error: unknown) => {
