@@ -9,7 +9,7 @@ import { compare, gt, prerelease, valid } from 'semver'
 
 const EXTRACT_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'extract.ts')
 
-function parseArgs(argv: string[]): { wotDir: string, throughVersion?: string } {
+function parseArgs(argv: string[]): { wotDir: string, throughVersion?: string, force: boolean } {
   let wotDir = ''
   let throughVersion: string | undefined
   for (let index = 0; index < argv.length; index++) {
@@ -19,21 +19,24 @@ function parseArgs(argv: string[]): { wotDir: string, throughVersion?: string } 
       throughVersion = argv[++index] ?? ''
   }
   if (!wotDir)
-    throw new Error('Usage: tsx scripts/sync.ts --wot-dir <checkout> [--through-version <published-version>]')
+    throw new Error('Usage: tsx scripts/sync.ts --wot-dir <checkout> [--through-version <published-version>] [--force]')
   if (throughVersion !== undefined && (valid(throughVersion) !== throughVersion || !throughVersion.startsWith('2.') || prerelease(throughVersion)))
     throw new Error(`Invalid classic Wot UI stable version: ${throughVersion}`)
-  return { wotDir, throughVersion }
+  return { wotDir, throughVersion, force: argv.includes('--force') }
 }
 
-function extract(wotDir: string, version: string, output: string): void {
+function extract(wotDir: string, version: string, output: string, force: boolean): void {
   const tag = `refs/tags/v${version}`
   process.stdout.write(`  git checkout ${tag}\n`)
   execFileSync('git', ['-C', wotDir, 'checkout', '--detach', tag], { stdio: 'pipe' })
-  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), EXTRACT_SCRIPT, '--wot-dir', wotDir, '--output', output], { stdio: 'inherit' })
+  const args = ['--wot-dir', wotDir, '--output', output, '--expect-version', version]
+  if (force)
+    args.push('--force')
+  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), EXTRACT_SCRIPT, ...args], { stdio: 'inherit' })
 }
 
 function main(): void {
-  const { wotDir, throughVersion } = parseArgs(process.argv.slice(2))
+  const { wotDir, throughVersion, force } = parseArgs(process.argv.slice(2))
 
   process.stdout.write(`\n=== Syncing wot-ui v2 ===\n  source: ${wotDir}\n`)
 
@@ -49,22 +52,15 @@ function main(): void {
 
   const primaryFile = 'data/v2.json'
   const current = existsSync(primaryFile) ? JSON.parse(readFileSync(primaryFile, 'utf8')).version as string : undefined
-  if (current === latest || (throughVersion && current && gt(current, latest))) {
-    process.stdout.write(`  v2 already at ${current}, skipping primary extract\n`)
-  }
-  else {
-    process.stdout.write(`  v2: ${current ?? '(none)'} → ${latest}\n`)
-    extract(wotDir, latest, primaryFile)
-  }
-
   for (const version of releases) {
     const snapshot = `data/v${version}.json`
-    if (existsSync(snapshot)) {
+    const primary = version === latest && (!current || !gt(current, version))
+    if (!force && existsSync(snapshot) && (!primary || current === version)) {
       process.stdout.write(`  Snapshot ${snapshot} already exists, skipping\n`)
       continue
     }
     process.stdout.write(`  Extracting v${version}\n`)
-    extract(wotDir, version, snapshot)
+    extract(wotDir, version, primary ? primaryFile : snapshot, force)
   }
 
   process.stdout.write('\nSync complete.\n')

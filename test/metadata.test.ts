@@ -47,6 +47,14 @@ describe('metadata', () => {
     expect(components.length).toBeGreaterThan(50)
   })
 
+  it.each(['2.5.0', '2.5.1', 'v2'])('keeps classic CSS variables in %s', (version) => {
+    const components = listComponents(version)
+    expect(components.filter(component => component.cssVars.length > 0).length).toBeGreaterThan(50)
+    expect(findComponent('Button', version)?.cssVars).toContainEqual(
+      expect.objectContaining({ name: '--wot-button-primary-bg', defaultValue: '$primary-6' }),
+    )
+  })
+
   it.each([
     ['name', 'alphawidget'],
     ['Chinese name', '甲组件'],
