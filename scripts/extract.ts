@@ -386,9 +386,16 @@ async function main(): Promise<void> {
   }
 
   let snapshot = serialize(metadata)
-  if (previous) {
-    const original = JSON.parse(previous)
-    if (serialize({ ...metadata, generatedAt: original.generatedAt }) === previous)
+  if (previous !== undefined) {
+    let generatedAt: unknown
+    try {
+      generatedAt = JSON.parse(previous)?.generatedAt
+    }
+    catch {
+      if (!args.force)
+        throw new Error(`Snapshot ${snapshotFile} contains invalid JSON. Use --force to rebuild it.`)
+    }
+    if (typeof generatedAt === 'string' && serialize({ ...metadata, generatedAt }) === previous)
       snapshot = previous
     else if (!args.force && outputFile !== snapshotFile)
       throw new Error(`Snapshot ${snapshotFile} differs. Use --force to rebuild it.`)

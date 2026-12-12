@@ -78,4 +78,76 @@ describe('sync quality report', () => {
     expect(report).toContain('x.json 与 x-2.5.1.json 不一致')
     expect(report).toContain('版本索引无效')
   })
+
+  it('reports malformed snapshots, aliases and index together with their filenames', () => {
+    const { files } = fixture()
+    const after = new Map(files)
+    after.set('v2.5.1.json', '{')
+    after.set('v2.json', 'null')
+    after.set('x.json', '{"version":"2.5.1"}')
+    after.set('x-2.5.1.json', '{"version":"2.5.1","components":[null]}')
+    after.set('versions.json', '{')
+    const { errors, report } = checkMetadata(files, after)
+    for (const file of after.keys()) {
+      expect(errors.some(error => error.startsWith(file))).toBe(true)
+      expect(report).toContain(`❌ ${file}`)
+    }
+    expect(report).toContain('components')
+  })
+
+  it('warns about a corrupt baseline and still compares repairs with the previous alias', () => {
+    const { files, components } = fixture()
+    const before = new Map(files)
+    before.set('v2.5.1.json', '{')
+    const { errors, report } = checkMetadata(before, files)
+    expect(errors).toEqual([])
+    expect(report).toContain('⚠️')
+    expect(report).toContain('v2.5.1.json')
+    for (const component of components.slice(0, 20))
+      component.events = []
+    const repaired = JSON.stringify({ version: '2.5.1', components })
+    files.set('v2.5.1.json', repaired)
+    files.set('v2.json', repaired)
+    expect(checkMetadata(before, files).errors).toContainEqual(expect.stringContaining('v2.5.1.json 的 events'))
+  })
+
+  it('keeps absolute limits when both the old snapshot and alias are unreadable', () => {
+    const { files, components } = fixture()
+    const before = new Map(files).set('v2.json', '{').set('v2.5.1.json', '{}')
+    const { errors, report } = checkMetadata(before, files)
+    expect(errors).toEqual([])
+    expect(report).toContain('无可用基线')
+    const small = JSON.stringify({ version: '2.5.1', components: components.slice(0, 49) })
+    files.set('v2.json', small)
+    files.set('v2.5.1.json', small)
+    expect(checkMetadata(before, files).errors).toContainEqual(expect.stringContaining('v2.5.1.json 的 components'))
+  })
+
+  it.each([
+    ['v2', '2.6', '2.6.0'],
+    ['x', '2.6', '2.6.0'],
+    ['x', '2.6.0', '2.6.0'],
+    ['v2', '2.6', '2.5.1'],
+    ['x', '2.6.0', '2.5.1'],
+    ['v2', '2.6', null],
+  ])('rejects an extra invalid index entry %s.%s → %s', (library, key, target) => {
+    const { files } = fixture()
+    const index = JSON.parse(files.get('versions.json')!)
+    index[library][key] = target
+    const after = new Map(files).set('versions.json', JSON.stringify(index))
+    expect(checkMetadata(files, after).errors).toContainEqual(expect.stringContaining(`${library}.${key}`))
+  })
+
+  it('allows an exact X prerelease key without making it the stable minor target', () => {
+    const { files, components } = fixture()
+    const version = '2.6.0-beta.1'
+    const index = JSON.parse(files.get('versions.json')!)
+    index.x[version] = version
+    const after = new Map(files).set('versions.json', JSON.stringify(index))
+    after.set(`x-${version}.json`, JSON.stringify({ version, components }))
+    expect(checkMetadata(files, after).errors).toEqual([])
+    index.x['2.6'] = version
+    after.set('versions.json', JSON.stringify(index))
+    expect(checkMetadata(files, after).errors).toContainEqual(expect.stringContaining('x.2.6'))
+  })
 })

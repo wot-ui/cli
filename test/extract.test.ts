@@ -50,6 +50,23 @@ it('rejects conflicting module, tag and output versions before writing', { timeo
   expect(read('v2.5.1')).toEqual(saved)
 })
 
+it('only rebuilds a truncated snapshot with --force and then reuses its timestamp', { timeout: 30_000 }, () => {
+  const { extract, read, output } = fixture()
+  extract()
+  const saved = read()
+  writeFileSync(output('v2.5.1'), '{')
+  expect(() => extract()).toThrow(/v2\.5\.1\.json.*--force/)
+  expect(readFileSync(output('v2.5.1'), 'utf8')).toBe('{')
+  expect(read()).toEqual(saved)
+  extract('--force')
+  const repaired = read('v2.5.1')
+  expect(repaired.components).toEqual(saved.components)
+  expect(read()).toEqual(repaired)
+  extract('--force')
+  expect(read('v2.5.1')).toEqual(repaired)
+  expect(read()).toEqual(repaired)
+})
+
 it('repairs snapshots idempotently and keeps old or prerelease refs out of the stable alias', { timeout: 30_000 }, () => {
   const { extract, read, manifests, output } = fixture()
   extract()
