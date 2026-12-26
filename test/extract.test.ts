@@ -2,7 +2,7 @@ import type { MetadataFile } from '../src/types'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { expect, it, onTestFinished } from 'vitest'
 
@@ -25,8 +25,59 @@ function fixture(source = 'uni-app/src') {
   const read = (name = 'v2'): MetadataFile => JSON.parse(readFileSync(output(name), 'utf8'))
   const command = ['--import', import.meta.resolve('tsx'), resolve('scripts/extract.ts'), '--wot-dir', root, '--output', output()]
   const extract = (...args: string[]) => execFileSync(process.execPath, [...command, ...args], { stdio: 'pipe', timeout: 10_000 })
-  return { manifests, extract, read, output }
+  return { root, manifests, extract, read, output }
 }
+
+const buttonDoc = [
+  '# Button 按钮',
+  '### 基本用法',
+  '```html',
+  '<wd-button>',
+  '  确定',
+  '</wd-button>',
+  '```',
+  '',
+].join('\r\n')
+
+it('extracts classic demos and normalized docs from CRLF Markdown', () => {
+  const { root, extract, read } = fixture()
+  writeFileSync(join(root, 'docs/component/button.md'), buttonDoc)
+  extract()
+  const button = read().components[0]
+  expect(button.demos).toMatchObject([{ title: '基本用法', code: '<wd-button>\n  确定\n</wd-button>' }])
+  expect(button.doc).toBe(buttonDoc.replaceAll('\r\n', '\n'))
+})
+
+it('extracts X demos, pages and changelog from a CRLF checkout', { timeout: 15_000 }, () => {
+  const { root, extract, read, output } = fixture()
+  const moduleRoot = 'uni-app-x/uni_modules/wot-ui-x'
+  function write(file: string, contents: string) {
+    const path = join(root, file)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, contents)
+  }
+  write('docs/x/component/button.md', `demoUrl: /x/demo/index.html#/pages/button/index\r\n${buttonDoc}`)
+  write('uni-app-x/docs-demo/pages/button/index.uvue', '<template />\r\n')
+  write(`${moduleRoot}/package.json`, '{"name":"@wot-ui/x","version":"2.5.1"}')
+  write(`${moduleRoot}/components/wd-button/wd-button.vue`, '<template />')
+  write(`${moduleRoot}/styles/theme-schema.json`, '{"tokens":{}}')
+  write(`${moduleRoot}/styles/generated/theme-resolver.generated.ts`, '')
+  write(`${moduleRoot}/changelog.md`, '## 2.5.1 (2026-01-01)\r\n- 修复按钮\r\n')
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'core.hooksPath=.git/hooks', ...args], { stdio: 'pipe' })
+  git('init', '--template=')
+  git('config', '--local', 'core.autocrlf', 'false')
+  git('add', '.')
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--no-gpg-sign', '-m', 'fixture')
+
+  extract('--library', 'x', '--expect-version', '2.5.1', '--output', output('x'))
+  const { components, changelog } = read('x')
+  expect(components[0].demos).toMatchObject([
+    { title: '基本用法', code: '<wd-button>\n  确定\n</wd-button>' },
+    { name: 'demo-page', code: '<template />\n' },
+  ])
+  expect(components[0].doc).not.toContain('\r')
+  expect(changelog?.[0].highlights).toEqual(['修复按钮'])
+})
 
 it.each(['src', 'uni-app/src'])('extracts classic CSS variables from %s', (source) => {
   const { extract, read } = fixture(source)
