@@ -1,6 +1,6 @@
 import type { Command } from 'commander'
 import process from 'node:process'
-import { loadResolvedMetadata } from '../data/metadata'
+import { loadResolvedMetadata, matchesChangelogVersion } from '../data/metadata'
 import { writeJson, writeLine } from '../utils/output'
 import { addQueryOptions, normalizeQueryOptions, printError, queryFormat } from './shared'
 
@@ -22,7 +22,7 @@ export function registerChangelogCommand(program: Command): void {
           componentFilter = componentArg
 
         const entries = (metadata.changelog ?? []).filter((entry) => {
-          const versionMatches = versionFilter ? entry.version === versionFilter || `v${entry.version}` === versionFilter : true
+          const versionMatches = !versionFilter || matchesChangelogVersion(entry.version, versionFilter)
           const componentMatches = componentFilter
             ? (entry.components ?? []).some(component => component.toLowerCase() === componentFilter.toLowerCase())
             : true
