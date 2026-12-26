@@ -1,10 +1,10 @@
 import type { VersionInfo, WotLibrary } from '../types'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { maxSatisfying, rcompare, valid, validRange } from 'semver'
 import { hasMetadataFile, loadVersionsFile } from './loader'
-import { getLibrarySources } from './project-library'
+import { getLibrarySources, readProjectManifest } from './project-library'
 
 /** Strip semver range operators (^, ~, >=, >, <=, <, =, whitespace). */
 function stripRange(ver: string): string {
@@ -70,7 +70,7 @@ export function detectVersion(flagVersion?: string, cwd?: string, library: WotLi
   const nmPath = join(dir, 'node_modules', '@wot-ui', 'ui', 'package.json')
   if (existsSync(nmPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(nmPath, 'utf8'))
+      const pkg = readProjectManifest(nmPath)
       if (pkg.version) {
         return { version: pkg.version, source: 'node_modules' }
       }
@@ -84,7 +84,7 @@ export function detectVersion(flagVersion?: string, cwd?: string, library: WotLi
   const pkgPath = join(dir, 'package.json')
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+      const pkg = readProjectManifest(pkgPath)
       const depVersion
         = pkg.dependencies?.['@wot-ui/ui']
           ?? pkg.devDependencies?.['@wot-ui/ui']

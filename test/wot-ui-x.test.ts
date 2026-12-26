@@ -76,6 +76,27 @@ describe('wot UI X offline support', () => {
     expect(detectVersion('2.5.0', project, 'x')).toEqual({ version: '2.5.0', source: 'flag' })
   })
 
+  it('recognizes X declarations with a UTF-8 BOM in queries and doctor', () => {
+    const dir = join(project, '中文 project')
+    file('中文 project/package.json', '\uFEFF{"dependencies":{"@wot-ui/x":"2.5.0"}}')
+    const query = run(['info', 'Button', '--format', 'json'], dir)
+    expect(query.status, query.stderr).toBe(0)
+    expect(JSON.parse(query.stdout)).toEqual(findComponent('Button', '2.5.0', 'x'))
+    const doctor = run(['doctor', dir, '--format', 'json'])
+    expect(doctor.status, doctor.stderr).toBe(0)
+    expect(JSON.parse(doctor.stdout).checks).toContainEqual(expect.objectContaining({ name: 'wot-ui-installed', status: 'pass' }))
+  }, integrationTimeoutMs)
+
+  it('keeps Classic version precedence and dual-library detection with UTF-8 BOMs', () => {
+    file('package.json', '\uFEFF{"dependencies":{"@wot-ui/ui":"^2.0.4"}}')
+    expect(detectVersion(undefined, project)).toEqual({ version: '2.0.4', source: 'package.json' })
+    file('node_modules/@wot-ui/ui/package.json', '\uFEFF{"version":"2.4.0"}')
+    expect(detectVersion(undefined, project)).toEqual({ version: '2.4.0', source: 'node_modules' })
+    file('src/uni_modules/wot-ui-x/package.json', '\uFEFF{"version":"2.5.0"}')
+    expect(() => selectProjectLibrary(project)).toThrow('Both Wot UI and Wot UI X')
+    expect(detectVersion(undefined, project, 'x')).toEqual({ version: '2.5.0', source: 'uni_modules' })
+  })
+
   it('selects X from a real query and reports a structured error for a dual-library project', () => {
     file('uni_modules/wot-ui-x/package.json', '{"version":"2.5.0"}')
     const query = run(['info', 'Input', '--format', 'json'])
