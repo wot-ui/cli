@@ -72,4 +72,43 @@ import { useToast } from '@wot-ui/ui'
     expect(rules).toContain('deprecated-prop')
     expect(rules).toContain('button-content')
   })
+
+  it.each(['ui', 'x'] as const)('counts only real %s elements in nested templates', (library) => {
+    const dir = createTempDir('open-wot-template-')
+    const file = library === 'x' ? 'page.uvue' : 'page.vue'
+    writeFileSync(join(dir, file), `<template>
+  <!-- <wd-shadow /><wd-button /> -->
+  <view title="<wd-attr />" :label="'<wd-button />'">{{ "<wd-text />" }}</view>
+  <component :is="choice" />
+  <template v-if="visible"><wd-cell /><wd-cell /></template>
+  <wd-button>OK</wd-button>
+  <wd-missing />
+</template>`)
+
+    const usage = analyzeUsage(dir, undefined, library)
+    expect(usage.components.map(item => [item.tag, item.count])).toEqual([
+      ['wd-cell', 2],
+      ['wd-button', 1],
+      ['wd-missing', 1],
+    ])
+    expect(lintProject(dir, undefined, library).issues).toEqual([
+      expect.objectContaining({ rule: 'unknown-component', message: expect.stringContaining('wd-missing') }),
+    ])
+  })
+
+  it('applies button rules to exact elements and bound attributes', () => {
+    const dir = createTempDir('open-wot-buttons-')
+    writeFileSync(join(dir, 'page.vue'), `<template>
+  <wd-button-group />
+  <wd-button title="old-type" :icon="name" />
+  <wd-button :disabled="count > 1" :old-type="value" />
+  <wd-button>Save</wd-button>
+</template>`)
+
+    const issues = lintProject(dir).issues.filter(issue => issue.rule !== 'unknown-component')
+    expect(issues.map(issue => [issue.rule, issue.line])).toEqual([
+      ['button-content', 4],
+      ['deprecated-prop', 4],
+    ])
+  })
 })

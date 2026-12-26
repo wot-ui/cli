@@ -6,22 +6,29 @@ import { listComponents } from '../data/metadata'
 import { safeRelative, walkFiles } from './files'
 
 const IMPORT_RE = /from\s+['"]([^'"]*wot[^'"]*)['"]/g
-const TAG_RE = /<\s*(wd-[a-z0-9-]+)/gi
-const BUTTON_RE = /<wd-button\b([^>]*)>([\s\S]*?)<\/wd-button>|<wd-button\b([^>]*)\/>/gi
+const TAG_RE = /^wd-[a-z0-9-]+$/
 
 function getLineNumber(source: string, index: number): number {
   return source.slice(0, index).split('\n').length
 }
 
-function collectTemplateTags(content: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const match of content.matchAll(TAG_RE)) {
-    const tag = match[1]?.toLowerCase()
-    if (!tag)
+type TemplateBlock = NonNullable<ReturnType<typeof parse>['descriptor']['template']>
+type TemplateElement = Extract<NonNullable<TemplateBlock['ast']>['children'][number], { tag: string }>
+
+function templateElements(block: TemplateBlock | null): Array<{ tag: string, index: number, node: TemplateElement }> {
+  if (!block?.ast)
+    return []
+  const pending = [...block.ast.children].reverse()
+  const elements = []
+  while (pending.length) {
+    const node = pending.pop()!
+    if (!('tag' in node))
       continue
-    counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    for (let i = node.children.length - 1; i >= 0; i--)
+      pending.push(node.children[i]!)
+    elements.push({ tag: node.tag.toLowerCase(), index: node.loc.start.offset - block.loc.start.offset, node })
   }
-  return counts
+  return elements
 }
 
 function collectImports(scriptContent: string): string[] {
@@ -50,18 +57,19 @@ export function analyzeUsage(targetDir: string, version?: string, library: WotLi
   for (const file of files) {
     const source = readFileSync(file, 'utf8')
     const parsed = parse(source, { filename: file })
-    const template = parsed.descriptor.template?.content ?? ''
     const script = [parsed.descriptor.script?.content ?? '', parsed.descriptor.scriptSetup?.content ?? ''].filter(Boolean).join('\n')
 
     for (const item of collectImports(script))
       imports.add(item)
 
-    for (const [tag, count] of collectTemplateTags(template)) {
+    for (const { tag } of templateElements(parsed.descriptor.template)) {
+      if (!TAG_RE.test(tag))
+        continue
       const known = knownByTag.get(tag)
       const key = known?.name ?? tag
       const existing = usageMap.get(key)
       if (existing) {
-        existing.count += count
+        existing.count++
         if (!existing.files.includes(safeRelative(dir, file)))
           existing.files.push(safeRelative(dir, file))
         continue
@@ -70,7 +78,7 @@ export function analyzeUsage(targetDir: string, version?: string, library: WotLi
       usageMap.set(key, {
         name: known?.name ?? tag,
         tag,
-        count,
+        count: 1,
         files: [safeRelative(dir, file)],
       })
     }
@@ -96,9 +104,10 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
     const template = parsed.descriptor.template?.content ?? ''
     const offset = library === 'x' ? parsed.descriptor.template?.loc.start.offset ?? 0 : 0
 
-    for (const match of template.matchAll(TAG_RE)) {
-      const tag = match[1]?.toLowerCase()
-      if (!tag)
+    const elements = templateElements(parsed.descriptor.template)
+    for (const match of elements) {
+      const tag = match.tag
+      if (!TAG_RE.test(tag))
         continue
       knownByTag ??= componentIndex()
       if (!knownByTag.has(tag)) {
@@ -115,11 +124,17 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
     if (library === 'x')
       continue
 
-    for (const match of template.matchAll(BUTTON_RE)) {
-      const attrs = (match[1] ?? match[3] ?? '').trim()
-      const body = (match[2] ?? '').replace(/<[^>]+>/g, '').trim()
-      const icon = /\bicon\s*=/.test(attrs)
-      if (!icon && !body) {
+    for (const match of elements) {
+      if (match.tag !== 'wd-button')
+        continue
+      const attrs = new Set(match.node.props.map((prop) => {
+        if (!('arg' in prop))
+          return prop.name
+        const arg = prop.arg
+        return prop.name === 'bind' && arg && 'isStatic' in arg && arg.isStatic ? arg.content : undefined
+      }))
+      const body = match.node.children.map(child => child.loc.source).join('').replace(/<!--[\s\S]*?-->|<[^>]+>/g, '').trim()
+      if (!attrs.has('icon') && !body) {
         issues.push({
           file: safeRelative(dir, file),
           line: getLineNumber(template, match.index ?? 0),
@@ -133,8 +148,7 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
       for (const prop of component?.props ?? []) {
         if (!prop.deprecated)
           continue
-        const propRe = new RegExp(`\\b${prop.name}\\b`)
-        if (!propRe.test(attrs))
+        if (!attrs.has(prop.name))
           continue
         issues.push({
           file: safeRelative(dir, file),
