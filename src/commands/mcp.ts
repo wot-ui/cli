@@ -20,7 +20,8 @@ interface McpCommandOptions {
   pin?: string | boolean
 }
 
-const mcpClientChoices = ['auto', 'all', ...MCP_CLIENT_IDS].join(', ')
+const explicitClientChoices = MCP_CLIENT_IDS.join(', ')
+const mcpClientChoices = `auto, all, ${explicitClientChoices}`
 
 function outputFormat(value?: string): OutputFormat {
   return value === 'json' ? 'json' : 'text'
@@ -40,9 +41,13 @@ function parseScope(value?: string): McpScope {
   return scope
 }
 
-function addCommonOptions(command: Command, defaultClient: 'auto' | 'all' = 'auto'): Command {
+function addCommonOptions(command: Command, clientMode: 'auto' | 'all' | 'explicit' = 'auto'): Command {
+  if (clientMode === 'explicit')
+    command.option('--client <client>', `required MCP client: ${explicitClientChoices}`)
+  else
+    command.option('--client <client>', `MCP client: ${mcpClientChoices}`, clientMode)
+
   return command
-    .option('--client <client>', `MCP client: ${mcpClientChoices}`, defaultClient)
     .option('--scope <scope>', 'configuration scope: project or user', 'project')
     .option('--cwd <directory>', 'project directory', process.cwd())
     .option('--format <format>', 'output format: text or json', 'text')
@@ -163,11 +168,13 @@ export function registerMcpCommand(program: Command): void {
         process.exitCode = exitCode
     }))
 
-  addCommonOptions(mcp.command('print').description('Print the MCP configuration snippet'))
+  addCommonOptions(mcp.command('print').description('Print the MCP configuration snippet'), 'explicit')
     .action(async (options: McpCommandOptions) => runSafely(options, async () => {
-      const client = parseClient(options.client)
-      if (client === 'auto' || client === 'all')
+      const client = options.client
+      if (client === undefined || client === 'auto' || client === 'all')
         throw new Error('mcp print requires one explicit client')
+      if (!isMcpClientId(client))
+        throw new Error(`Unsupported MCP client "${client}". Use ${explicitClientChoices}.`)
       const config = await printMcpConfig(client, { cwd: options.cwd, scope: parseScope(options.scope), pin: options.pin })
       if (outputFormat(options.format) === 'json')
         writeJson({ client, config })
