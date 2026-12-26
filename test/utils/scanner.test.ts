@@ -54,6 +54,36 @@ import { useToast } from '@wot-ui/ui'
     expect(report.imports).toContain('@wot-ui/ui')
   })
 
+  it('reports Classic lint issues on source lines with a script before the template', () => {
+    const dir = createTempDir('open-wot-scanner-lines-')
+    writeFileSync(join(dir, 'page.vue'), [
+      '<script setup>',
+      'const label = "Example"',
+      '</script>',
+      '',
+      '<template>',
+      '  <wd-unknown />',
+      '  <wd-button old-type />',
+      '</template>',
+    ].join('\r\n'))
+
+    expect(lintProject(dir).issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: 'unknown-component', line: 6 }),
+      expect.objectContaining({ rule: 'button-content', line: 7 }),
+      expect.objectContaining({ rule: 'deprecated-prop', line: 7 }),
+    ]))
+  })
+
+  it('checks the selected Classic snapshot even when no tags are scanned', () => {
+    const dir = createTempDir('open-wot-scanner-empty-')
+    vi.mocked(listComponents).mockImplementationOnce(() => {
+      throw new Error('Unsupported wot-ui version: invalid')
+    })
+
+    expect(() => lintProject(dir, 'invalid')).toThrow('Unsupported wot-ui version: invalid')
+    expect(listComponents).toHaveBeenLastCalledWith('invalid', 'ui')
+  })
+
   it('lints unknown tags, empty button content and deprecated props', () => {
     const dir = createTempDir('open-wot-scanner-lint-')
     writeFileSync(join(dir, 'lint.vue'), `

@@ -1,4 +1,4 @@
-import type { ComponentMeta, LintIssue, LintReport, UsageEntry, UsageReport, WotLibrary } from '../types'
+import type { LintIssue, LintReport, UsageEntry, UsageReport, WotLibrary } from '../types'
 import { readFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { parse } from '@vue/compiler-sfc'
@@ -87,24 +87,22 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
   const dir = resolve(targetDir)
   const files = projectFiles(dir, library)
   const issues: LintIssue[] = []
-  const componentIndex = (): Map<string, ComponentMeta> => new Map(listComponents(version, library).map(component => [component.tag.toLowerCase(), component]))
-  let knownByTag = library === 'x' ? componentIndex() : undefined
+  const knownByTag = new Map(listComponents(version, library).map(component => [component.tag.toLowerCase(), component]))
 
   for (const file of files) {
     const source = readFileSync(file, 'utf8')
     const parsed = parse(source, { filename: file })
     const template = parsed.descriptor.template?.content ?? ''
-    const offset = library === 'x' ? parsed.descriptor.template?.loc.start.offset ?? 0 : 0
+    const offset = parsed.descriptor.template?.loc.start.offset ?? 0
 
     for (const match of template.matchAll(TAG_RE)) {
       const tag = match[1]?.toLowerCase()
       if (!tag)
         continue
-      knownByTag ??= componentIndex()
       if (!knownByTag.has(tag)) {
         issues.push({
           file: safeRelative(dir, file),
-          line: library === 'x' ? getLineNumber(source, offset + (match.index ?? 0)) : getLineNumber(template, match.index ?? 0),
+          line: getLineNumber(source, offset + match.index),
           rule: 'unknown-component',
           severity: 'warning',
           message: `Unknown wot-ui component tag: ${tag}`,
@@ -122,14 +120,14 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
       if (!icon && !body) {
         issues.push({
           file: safeRelative(dir, file),
-          line: getLineNumber(template, match.index ?? 0),
+          line: getLineNumber(source, offset + match.index),
           rule: 'button-content',
           severity: 'warning',
           message: 'wd-button should include visible text content or an icon attribute.',
         })
       }
 
-      const component = knownByTag?.get('wd-button')
+      const component = knownByTag.get('wd-button')
       for (const prop of component?.props ?? []) {
         if (!prop.deprecated)
           continue
@@ -138,7 +136,7 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
           continue
         issues.push({
           file: safeRelative(dir, file),
-          line: getLineNumber(template, match.index ?? 0),
+          line: getLineNumber(source, offset + match.index),
           rule: 'deprecated-prop',
           severity: 'warning',
           message: prop.replacement
