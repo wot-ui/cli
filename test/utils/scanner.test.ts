@@ -111,4 +111,26 @@ import { useToast } from '@wot-ui/ui'
       ['deprecated-prop', 4],
     ])
   })
+
+  it('keeps inline HTML tags in non-HTML templates discoverable', () => {
+    const dir = createTempDir('open-wot-inline-html-')
+    writeFileSync(join(dir, 'page.vue'), `<template lang="pug">
+<wd-button />
+<wd-missing />
+</template>`)
+
+    expect(analyzeUsage(dir).components.map(item => item.tag)).toEqual(['wd-button', 'wd-missing'])
+    expect(lintProject(dir).issues.map(issue => issue.rule)).toEqual(['unknown-component', 'button-content'])
+  })
+
+  it('checks nested button content without counting attributes or comments as text', () => {
+    const dir = createTempDir('open-wot-button-content-')
+    writeFileSync(join(dir, 'page.vue'), `<template>
+  <wd-button><view title="a > b" /><!-- note --></wd-button>
+  <wd-button><view title="a > b">Save</view></wd-button>
+  <wd-button><text>{{ label }}</text></wd-button>
+</template>`)
+
+    expect(lintProject(dir).issues).toEqual([expect.objectContaining({ rule: 'button-content', line: 2 })])
+  })
 })

@@ -15,7 +15,11 @@ function getLineNumber(source: string, index: number): number {
 type TemplateBlock = NonNullable<ReturnType<typeof parse>['descriptor']['template']>
 type TemplateElement = Extract<NonNullable<TemplateBlock['ast']>['children'][number], { tag: string }>
 
-function templateElements(block: TemplateBlock | null): Array<{ tag: string, index: number, node: TemplateElement }> {
+function templateElements(template: TemplateBlock | null): Array<{ tag: string, index: number, node: TemplateElement }> {
+  // Vue treats preprocessor templates as raw text. Keep scanning their inline HTML.
+  const block = template?.lang && template.lang !== 'html'
+    ? parse(`<template>${template.content}</template>`).descriptor.template
+    : template
   if (!block?.ast)
     return []
   const pending = [...block.ast.children].reverse()
@@ -29,6 +33,16 @@ function templateElements(block: TemplateBlock | null): Array<{ tag: string, ind
     elements.push({ tag: node.tag.toLowerCase(), index: node.loc.start.offset - block.loc.start.offset, node })
   }
   return elements
+}
+
+function hasButtonContent(children: TemplateElement['children']): boolean {
+  return children.some((child) => {
+    if ('tag' in child)
+      return hasButtonContent(child.children)
+    if (child.type === 2 /* NodeTypes.TEXT */)
+      return !!child.content.trim()
+    return child.type === 5 /* NodeTypes.INTERPOLATION */
+  })
 }
 
 function collectImports(scriptContent: string): string[] {
@@ -133,8 +147,7 @@ export function lintProject(targetDir: string, version?: string, library: WotLib
         const arg = prop.arg
         return prop.name === 'bind' && arg && 'isStatic' in arg && arg.isStatic ? arg.content : undefined
       }))
-      const body = match.node.children.map(child => child.loc.source).join('').replace(/<!--[\s\S]*?-->|<[^>]+>/g, '').trim()
-      if (!attrs.has('icon') && !body) {
+      if (!attrs.has('icon') && !hasButtonContent(match.node.children)) {
         issues.push({
           file: safeRelative(dir, file),
           line: getLineNumber(template, match.index ?? 0),
