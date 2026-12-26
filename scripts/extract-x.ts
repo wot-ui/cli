@@ -91,7 +91,7 @@ function readDemos(wotDir: string, markdown: string): DemoMeta[] {
   const route = /^demoUrl: +['"]?\/x\/demo\/index\.html#\/(pages\/[\w/-]+)['"]?\s*$/m.exec(markdown)?.[1]
   if (route) {
     const source = posix.join(demoRoot, `${route}.uvue`)
-    const code = readOptional(join(wotDir, source))
+    const code = readOptional(join(wotDir, source))?.replaceAll('\r\n', '\n')
     if (code)
       demos.push({ name: 'demo-page', title: '官方演示页', description: source, code })
   }
@@ -99,7 +99,7 @@ function readDemos(wotDir: string, markdown: string): DemoMeta[] {
 }
 
 function readXChangelog(wotDir: string): ChangelogEntry[] {
-  const markdown = readOptional(join(wotDir, moduleRoot, 'changelog.md')) ?? ''
+  const markdown = readOptional(join(wotDir, moduleRoot, 'changelog.md'))?.replaceAll('\r\n', '\n') ?? ''
   const headings = [...markdown.matchAll(versionHeading)]
   return headings.map((heading, index) => {
     const highlights = markdown.slice(heading.index + heading[0].length, headings[index + 1]?.index)
@@ -117,7 +117,7 @@ function componentData(wotDir: string, version: string, parseSections: ParseSect
   const documents = new Map<string, { markdown: string, name: string, nameZh: string, generic: boolean }>()
   for (const file of readdirSync(docsDir).filter(file => file.endsWith('.md')).sort()) {
     const id = basename(file, '.md')
-    const markdown = readFileSync(join(docsDir, file), 'utf8')
+    const markdown = readFileSync(join(docsDir, file), 'utf8').replaceAll('\r\n', '\n')
     const [, name = '', nameZh = ''] = /^# (\S+) ([^\n]+)$/m.exec(markdown) ?? []
     const tag = `wd-${id}`
     if (tags.has(tag))

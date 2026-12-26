@@ -250,7 +250,7 @@ function readWotVersion(wotDir: string, componentsDir: string, args: CliArgs, ou
 }
 
 function parseComponentMarkdown(filePath: string, componentsDir: string, version: string): ComponentMeta {
-  const markdown = readFileSync(filePath, 'utf8')
+  const markdown = readFileSync(filePath, 'utf8').replaceAll('\r\n', '\n')
   const titleLine = markdown.split('\n').find(line => line.startsWith('# '))?.replace(/^#\s+/, '') ?? basename(filePath, '.md')
   const [name, nameZh = ''] = titleLine.split(/\s+/)
   const descriptionZh = extractDescription(markdown)
