@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { expect, it, onTestFinished } from 'vitest'
+import { tsxArgs } from '../scripts/tsx-args'
 
 it('clones into a private directory for extraction and sync, including failure cleanup', { timeout: 30_000 }, () => {
   const parent = realpathSync(tmpdir())
@@ -47,7 +47,7 @@ it('clones into a private directory for extraction and sync, including failure c
   }
 
   const run = (...args: string[]) => execFileSync(process.execPath, [
-    createRequire(import.meta.url).resolve('tsx/cli'),
+    ...tsxArgs,
     resolve('scripts/clone.ts'),
     ...args,
   ], { cwd: root, env, stdio: 'pipe' })
