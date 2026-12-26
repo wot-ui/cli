@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -11,6 +12,7 @@ if (task !== 'extract' && task !== 'sync')
 if (args.some(arg => arg === '--wot-dir' || arg.startsWith('--wot-dir=')))
   throw new Error('Use the direct extract or sync command with --wot-dir.')
 
+const tsx = createRequire(import.meta.url).resolve('tsx/cli')
 const parent = realpathSync(tmpdir())
 const checkout = mkdtempSync(join(parent, 'open-wot-wot-ui-'))
 const created = lstatSync(checkout, { bigint: true })
@@ -20,7 +22,7 @@ try {
 
   const script = fileURLToPath(new URL(`./${task}.ts`, import.meta.url))
   const output = task === 'extract' ? ['--output', 'data/v2.json'] : []
-  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), script, '--wot-dir', checkout, ...output, ...args], { stdio: 'inherit' })
+  execFileSync(process.execPath, [tsx, script, '--wot-dir', checkout, ...output, ...args], { stdio: 'inherit' })
 }
 finally {
   // Never follow a replacement directory or junction during cleanup.

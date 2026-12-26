@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -46,8 +47,7 @@ it('clones into a private directory for extraction and sync, including failure c
   }
 
   const run = (...args: string[]) => execFileSync(process.execPath, [
-    '--import',
-    import.meta.resolve('tsx'),
+    createRequire(import.meta.url).resolve('tsx/cli'),
     resolve('scripts/clone.ts'),
     ...args,
   ], { cwd: root, env, stdio: 'pipe' })

@@ -2,11 +2,13 @@
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { compare, gt, prerelease, valid } from 'semver'
 
+const TSX_CLI = createRequire(import.meta.url).resolve('tsx/cli')
 const EXTRACT_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'extract.ts')
 
 function parseArgs(argv: string[]): { wotDir: string, throughVersion?: string, force: boolean } {
@@ -32,7 +34,7 @@ function extract(wotDir: string, version: string, output: string, force: boolean
   const args = ['--wot-dir', wotDir, '--output', output, '--expect-version', version]
   if (force)
     args.push('--force')
-  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), EXTRACT_SCRIPT, ...args], { stdio: 'inherit' })
+  execFileSync(process.execPath, [TSX_CLI, EXTRACT_SCRIPT, ...args], { stdio: 'inherit' })
 }
 
 function main(): void {
