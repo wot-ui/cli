@@ -88,6 +88,31 @@ describe('mcp command', () => {
     expect(joinedStdout(stdout)).toContain('No changes required')
   })
 
+  it('advertises only explicit clients for mcp print', () => {
+    const program = new Command()
+    registerMcpCommand(program)
+    const mcp = program.commands.find(command => command.name() === 'mcp')!
+    const print = mcp.commands.find(command => command.name() === 'print')!
+
+    const help = print.helpInformation()
+    expect(help).toMatch(/--client <client>\s+required/i)
+    expect(help).toContain('cursor')
+    expect(help).not.toMatch(/\b(?:auto|all)\b/)
+  })
+
+  it.each([undefined, 'auto', 'all', 'unknown'])('reports mcp print client %s as a JSON error', async (client) => {
+    const program = new Command()
+    registerMcpCommand(program)
+
+    await runCli(program, ['mcp', 'print', '--format', 'json', ...(client ? ['--client', client] : [])])
+
+    expect(process.exitCode).toBe(1)
+    const result = JSON.parse(joinedStdout(stdout))
+    expect(result.error).toBe(true)
+    expect(result.message).not.toMatch(/\b(?:auto|all)\b/)
+    expect(result.message).toContain(client === 'unknown' ? 'cursor' : 'requires one explicit client')
+  })
+
   it('prints a client-specific snippet without writing files', async () => {
     const program = new Command()
     registerMcpCommand(program)
