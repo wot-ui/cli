@@ -552,7 +552,7 @@ pnpm extract --wot-dir /path/to/wot-ui-release --library x --expect-version 2.5.
 
 - 经典 Wot UI v2 和 Wot UI X 的可查版本以随包离线索引为准。X 更新记录取自上游模块，缺少对应条目的版本返回空结果。
 - DeepSeek Harness 不支持 MCP prompt templates；极简模式和自定义 profile 可能缺少 MCP、Skill 或 Instructions 能力。
-- `usage` 与 `lint` 聚焦应用中的 `<wd-*>` 标签及相关 import，X 模式同时读取 `.vue` 和 `.uvue`。
+- `usage` 与 `lint` 聚焦应用中的 `<wd-*>` 标签及相关 import，X 模式同时读取 `.vue` 和 `.uvue`。遍历目录时只扫描普通文件，跳过遇到的符号链接和 Windows 目录联接。
 - 提取脚本优先从 SCSS 解析 CSS 变量，必要时回退到 Markdown 表格。
 
 ## License

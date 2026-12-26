@@ -28,7 +28,7 @@ export function walkFiles(rootDir: string, extensions: string[], skipDirectory?:
         continue
       }
 
-      if (extensions.some(extension => entry.name.endsWith(extension)))
+      if (entry.isFile() && extensions.some(extension => entry.name.endsWith(extension)))
         results.push(fullPath)
     }
   }
