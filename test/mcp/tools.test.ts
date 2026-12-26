@@ -22,6 +22,13 @@ function createMcpTools(options: Parameters<typeof registerMcpTools>[1] = {}): M
 }
 
 describe('mcp tools', () => {
+  it('finds the linked Classic release in the bundled changelog', async () => {
+    const result = await createMcpTools().get('wot_changelog')!({ version: '2.5.0' })
+    const { entries } = JSON.parse(result.content[0]!.text)
+    expect(entries).toHaveLength(1)
+    expect(entries[0].version).toContain('2.5.0')
+  })
+
   it('registers wot_status before component query tools', () => {
     const tools = createMcpTools()
 

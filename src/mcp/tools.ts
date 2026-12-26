@@ -3,7 +3,7 @@ import type { UpdateCheckOptions } from '../utils/update-check'
 import process from 'node:process'
 import * as z from 'zod/v4'
 import packageJson from '../../package.json'
-import { findComponent, listComponents, loadResolvedMetadata, toComponentSummary, toDemoSummary } from '../data/metadata'
+import { findComponent, listComponents, loadResolvedMetadata, matchesChangelogVersion, toComponentSummary, toDemoSummary } from '../data/metadata'
 import { wotLibraries } from '../types'
 import { lintProject } from '../utils/scanner'
 import { getCliUpdateStatus } from '../utils/update-check'
@@ -154,7 +154,7 @@ export function registerMcpTools(server: McpServer, options: RegisterMcpToolsOpt
     const entries = (metadata.changelog ?? []).filter((entry) => {
       const versionMatches = !version || (library === 'x' && version === 'latest')
         || (library === 'x' && /^\d+\.\d+$/.test(version) && entry.version.startsWith(`${version}.`))
-        || entry.version === version || `v${entry.version}` === version
+        || matchesChangelogVersion(entry.version, version)
       const componentMatches = component ? (entry.components ?? []).some(item => item.toLowerCase() === component.toLowerCase()) : true
       return versionMatches && componentMatches
     })

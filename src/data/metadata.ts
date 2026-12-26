@@ -7,6 +7,12 @@ export function loadResolvedMetadata(version?: string, library: WotLibrary = 'ui
   return loadMetadataFile(versionKey)
 }
 
+export function matchesChangelogVersion(entryVersion: string, requested: string): boolean {
+  // Classic snapshots can store a Markdown link whose URL also names the previous release.
+  const version = /^\[v?(\d[^\]]*)\]\(.+\)$/.exec(entryVersion)?.[1] ?? entryVersion
+  return version === requested || `v${version}` === requested
+}
+
 export function listComponents(version?: string, library: WotLibrary = 'ui'): ComponentMeta[] {
   return loadResolvedMetadata(version, library).components
 }

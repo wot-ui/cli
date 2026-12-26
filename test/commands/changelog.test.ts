@@ -51,6 +51,27 @@ describe('changelog command', () => {
     expect(writeLine).toHaveBeenCalledWith(expect.stringContaining('Release 2.0.0'))
   })
 
+  it.each(['2.5.0', 'v2.5.0'])('matches the Markdown link label for %s and preserves the original entry', async (version) => {
+    const entry = { version: '[2.5.0](https://example.org/compare/v2.4.0...v2.5.0)', summary: 'Release', highlights: [], components: ['Button'] }
+    vi.mocked(loadMetadataFile).mockReturnValue({
+      version: '2.6.0',
+      generatedAt: '',
+      components: [],
+      changelog: [
+        entry,
+        { ...entry, version: '[2.6.0](https://example.org/compare/v2.5.0...v2.6.0)' },
+        { ...entry, version: '[2.5.0-beta.1](https://example.org/beta)' },
+        { ...entry, components: ['Cell'] },
+      ],
+    })
+    const program = new Command()
+    registerChangelogCommand(program)
+
+    await runCli(program, ['changelog', version, 'button', '--format', 'json'])
+
+    expect(writeJson).toHaveBeenLastCalledWith({ entries: [entry] })
+  })
+
   it('handles failures', async () => {
     vi.mocked(loadMetadataFile).mockImplementation(() => {
       throw new Error('broken')
