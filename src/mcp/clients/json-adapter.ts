@@ -207,7 +207,7 @@ export class JsonMcpClientAdapter implements McpClientAdapter {
     this.assertScope(context.scope)
     const path = await this.options.configPath(context, context.scope)
     const before = await readOptional(path)
-    if (before === undefined) {
+    if (!before?.trim() || !Object.hasOwn(parseObject(before, path), this.options.serverKey)) {
       return {
         id: `${this.id}-${context.scope}-remove`,
         summary: `Remove wot-ui MCP from ${this.displayName}`,
@@ -216,7 +216,6 @@ export class JsonMcpClientAdapter implements McpClientAdapter {
         requiresConfirmation: false,
       }
     }
-    parseObject(before || '{}', path)
     const after = applyEdits(before, modify(before, [this.options.serverKey, 'wot-ui'], undefined, {
       formattingOptions: { insertSpaces: true, tabSize: 2, eol: before.includes('\r\n') ? '\r\n' : '\n' },
     }))

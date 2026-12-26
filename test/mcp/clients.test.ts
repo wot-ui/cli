@@ -36,6 +36,33 @@ function context(cwd: string, homeDir: string, scope: 'project' | 'user' = 'proj
 }
 
 describe('mcp client adapters', () => {
+  it.each([
+    ['cursor', ''],
+    ['cursor', ' \r\n\t'],
+    ['cursor', '{}'],
+    ['cursor', '{\r\n  // keep\r\n  "setting": true,\r\n}\r\n'],
+    ['vscode', '{"inputs":[]}'],
+  ])('leaves a %s file without the server key untouched on removal: %j', async (client, content) => {
+    const cwd = await temporaryDirectory()
+    const adapter = client === 'cursor' ? cursorAdapter : vscodeAdapter
+    const dir = join(cwd, `.${client}`)
+    const path = join(dir, 'mcp.json')
+    await mkdir(dir)
+    await writeFile(path, content)
+
+    const plan = await adapter.planRemove(context(cwd, cwd))
+    expect(plan).toMatchObject({ changes: [], warnings: [], requiresConfirmation: false })
+    await applyChangePlan(plan)
+    expect(await readFile(path, 'utf8')).toBe(content)
+  })
+
+  it('still rejects malformed JSONC before planning removal', async () => {
+    const cwd = await temporaryDirectory()
+    await mkdir(join(cwd, '.cursor'))
+    await writeFile(join(cwd, '.cursor', 'mcp.json'), '{"other":')
+    await expect(cursorAdapter.planRemove(context(cwd, cwd))).rejects.toThrow('Invalid JSONC')
+  })
+
   it('preserves JSONC comments and unrelated Cursor servers', async () => {
     const cwd = await temporaryDirectory()
     const homeDir = await temporaryDirectory()
