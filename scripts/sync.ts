@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { compare, gt, prerelease, valid } from 'semver'
+import { tsxArgs } from './tsx-args'
 
 const EXTRACT_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'extract.ts')
 
@@ -32,7 +33,7 @@ function extract(wotDir: string, version: string, output: string, force: boolean
   const args = ['--wot-dir', wotDir, '--output', output, '--expect-version', version]
   if (force)
     args.push('--force')
-  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), EXTRACT_SCRIPT, ...args], { stdio: 'inherit' })
+  execFileSync(process.execPath, [...tsxArgs, EXTRACT_SCRIPT, ...args], { stdio: 'inherit' })
 }
 
 function main(): void {
