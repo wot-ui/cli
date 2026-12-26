@@ -17,9 +17,13 @@ interface LibrarySources {
   declaration?: string
 }
 
+export function readProjectManifest(path: string): Manifest {
+  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
+}
+
 function readManifest(path: string): Manifest | undefined {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) ?? undefined
+    return readProjectManifest(path) ?? undefined
   }
   catch {
     return undefined

@@ -1,7 +1,7 @@
 import type { DoctorCheck, DoctorReport, WotLibrary } from '../types'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { getLibrarySources } from '../data/project-library'
+import { getLibrarySources, readProjectManifest } from '../data/project-library'
 
 interface PackageJsonLike {
   dependencies?: Record<string, string>
@@ -12,7 +12,7 @@ function readPackageJson(dir: string): PackageJsonLike | undefined {
   const packageJsonPath = join(dir, 'package.json')
   if (!existsSync(packageJsonPath))
     return undefined
-  return JSON.parse(readFileSync(packageJsonPath, 'utf8')) as PackageJsonLike
+  return readProjectManifest(packageJsonPath)
 }
 
 function getDependencyVersion(pkg: PackageJsonLike | undefined, name: string): string | undefined {
